@@ -20,7 +20,7 @@ python3 .harness/harness.py verify
 copilot
 ```
 
-Replace `elixir` with `dotnet`, `haskell` (Cabal), `python`, or `generic`. Omit `--profile` to detect a single stack at the repo root. Review `harness.json` before running checks and commit the adoption files before branching for a task. In Copilot, ask: **"Use `/harness` to take this task from a brief to a pull request."** Agents commit only to the task branch (locally, once review is clean), push or open a PR when you ask, and squash-merge only on request.
+Replace `elixir` with `dotnet`, `haskell` (Cabal), `python`, or `generic`. Omit `--profile` to detect a single stack at the repo root. Review `harness.json` before running checks and commit the adoption files before branching for a task. In Copilot, ask: **"Use `/harness` to take this task from a brief to a pull request."** Agents commit only to the task branch (locally: the brief when the task starts, the work once review is clean), push or open a PR when you ask, and squash-merge only on request.
 
 ## What goes in each repository?
 
@@ -29,7 +29,8 @@ Replace `elixir` with `dotnet`, `haskell` (Cabal), `python`, or `generic`. Omit 
 | Copilot roles and skills | Shared harness checkout, registered as a local marketplace | New Copilot sessions see changes to that checkout. No reinstall or per-session flag. |
 | Verification engine | A checked-in `.harness/harness.py` in each project | Deliberate, reviewable upgrade. Verification works without Copilot or access to the shared repository. |
 | Checks, architecture, and agent guidance | Each project's `harness.json`, `AGENTS.md`, and `docs/` | Owned by that project. No template re-sync and no inherited language rules. |
-| Task briefs, handoffs, and evidence | `.harness/tasks/<id>/` in the project's primary checkout, ignored by Git | Local working records. The pull request description carries what reviewers need. |
+| Task briefs and handoffs | `.harness/tasks/<id>/` on the task branch, committed | Reach the pull request and stay in Git history. Public, so no secrets, local paths, or private data. |
+| Task status and evidence | `.harness/state/<id>/` in the project's primary checkout, ignored by Git | Local working state shared by every worktree, deleted when the finished task is cleaned up. |
 
 Start with [the first-task guide](docs/CONCEPTS.md), then use [the adoption guide](docs/ADOPTING.md) to add a second project. [Architecture](docs/ARCHITECTURE.md) and [decision records](docs/adr/) explain the implementation and trade-offs.
 
