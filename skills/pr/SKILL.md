@@ -36,7 +36,7 @@ Merge only when the user asks. "Merge it", "merge when green", and "ship it" all
 1. Check `gh pr view --json isDraft,mergeable,mergeStateStatus,reviewDecision,statusCheckRollup`. Stop and report if the PR is a draft, has failing checks, is missing a required approval, has unresolved threads, or has conflicts.
 2. Reread the PR description against the final diff, `BRIEF.md`, and `HANDOFF.md`, and update it if decisions or behavior changed during review. It becomes the squash commit message.
 3. Merge with `gh pr merge <number> --squash --subject "<PR title> (#<number>)" --body-file <description>`, so the commit carries the description even if the repository's squash setting differs. Choose how to wait for checks:
-   - **Required checks and auto-merge allowed** (`doctor` shows both): add `--auto`. GitHub merges once the required checks pass. Then wait with `gh pr checks <number> --watch --required` and confirm the merge.
+   - **Required checks and auto-merge allowed** (`doctor` shows both): add `--auto`. GitHub merges once the required checks pass. Then wait with `gh pr checks <number> --watch` and confirm the merge. Don't use `--required`: it doesn't see checks required by a ruleset.
    - **Checks run but aren't required:** don't use `--auto`, because GitHub would merge before they finish. Wait with `gh pr checks <number> --watch`, then merge if all passed.
    - **No checks at all:** say that "green" rests on local `verify` only, rerun `verify --task` on the PR head, then merge.
    Never use `--admin`, `--merge`, or `--rebase`, and never bypass branch protection. Report a failing check instead of merging.
