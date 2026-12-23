@@ -11,7 +11,7 @@ copilot plugin marketplace add ~/dev/agent-harness
 copilot plugin install harness@agent-harness
 ```
 
-If you installed an earlier version under the name `agent-harness`, first update this checkout to a version where the plugin is named `harness`, then run `copilot plugin uninstall agent-harness`, install `harness@agent-harness`, and `/skills reload` in open sessions. Then, in Copilot at the project root, say **"set up the harness"**. The `harness:setup` skill adopts or upgrades the harness, changing only what is missing or outdated. Say **"check the harness setup"** for a report that changes nothing. The equivalent commands are:
+If you installed an earlier version under the name `agent-harness`, update this checkout, install `harness@agent-harness`, and remove the old entry: `copilot plugin disable agent-harness@agent-harness` for a marketplace install (or delete that key from `enabledPlugins` in `~/.copilot/settings.json`), or `copilot plugin uninstall agent-harness` for a direct install. Run `/skills reload` in open sessions. Then, in Copilot at the project root, say **"set up the harness"**. The `harness:setup` skill adopts or upgrades the harness, changing only what is missing or outdated. Say **"check the harness setup"** for a report that changes nothing. The equivalent commands are:
 
 ```sh
 python3 ~/dev/agent-harness/engine/harness.py doctor    # read-only report; works before adoption
