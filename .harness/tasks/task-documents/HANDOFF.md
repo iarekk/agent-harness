@@ -40,3 +40,4 @@ Observed:
 - Non-blocking, fixed: cleanup wording no longer claims documents always survive (an abandoned, never-pushed branch is deleted); the implementer role notes the handoff is public; `AGENTS.md` cites ADRs 0004 and 0005; `ADOPTING.md` explains moving a planned task's brief by hand; the setup skill notes that `upgrade` refuses while tasks are active.
 - Accepted as is: the fingerprint skips the whole ignored `state/` folder; `upgrade` moves only folders containing `task.json`; `task show` refuses a symlinked documents folder rather than printing a fallback.
 - Rollout in this repository: clean up this task with the 0.4.0 engine before pulling 0.5.0, so no old-layout record is left behind.
+- Pull request: https://github.com/iarekk/agent-harness/pull/8
