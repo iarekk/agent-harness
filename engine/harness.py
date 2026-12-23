@@ -2,6 +2,8 @@
 """Project-local workflow and verification for agent-assisted coding."""
 
 import argparse
+import datetime
+from fnmatch import fnmatchcase
 import hashlib
 import json
 import os
@@ -14,7 +16,7 @@ import sys
 import tempfile
 
 
-VERSION = "0.5.0"
+VERSION = "0.6.0"
 SOURCE = Path(__file__).resolve()
 ENGINE = ".harness/harness.py"
 CONFIG = "harness.json"
@@ -35,6 +37,10 @@ GUIDANCE = """{begin}
 - Use one Git worktree per task. Run `python3 .harness/harness.py --help`.
 - Lifecycle: planned -> in-progress -> in-review -> ready -> in-pr -> merged, or abandoned.
 - Verify with the project's checks. A separate reviewer checks the diff against the brief.
+- High-risk changes (auth, payments, data-deletion, secrets, migrations, production-config,
+  major-version) need the user's explicit agreement, recorded in the brief's "Risk and approvals"
+  section with `task approve` before the work. Paths configured under `approvals` in `harness.json`
+  block `ready` and `in-pr` until the committed brief records an approval for their category.
 - Git policy (default; users need not restate it): commit task work only to the task's recorded
   branch, locally and without asking: the brief when the task starts, the work once the independent
   review has no blocking findings. Push it and open or update its pull request when the user asks for a PR or for PR feedback
@@ -61,6 +67,9 @@ NEXT_STATUS = {
 NEEDS_EVIDENCE = {"in-review", "ready", "in-pr"}
 NEEDS_COMMIT = {"ready", "in-pr"}
 SLUG = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
+CATEGORIES = ("auth", "payments", "data-deletion", "secrets", "migrations", "production-config", "major-version")
+RISK_HEADING = "## Risk and approvals"
+APPROVAL = re.compile(r"- Approved: ([a-z-]+) by \S.* on \d{4}-\d{2}-\d{2}(?:: .*)?")
 
 
 class HarnessError(Exception):
@@ -158,7 +167,21 @@ def checks(root):
             raise HarnessError(f"{CONFIG}: {name} needs a positive timeout_seconds")
         result.append((name, argv, timeout))
         seen.add(name)
+    approval_rules(config)
     return result
+
+
+def approval_rules(config):
+    """Map each configured high-risk category to its path globs; fnmatchcase, so * also matches /."""
+    rules = config.get("approvals", {})
+    if not isinstance(rules, dict):
+        raise HarnessError(f"{CONFIG}: approvals must map categories to lists of path globs")
+    for category, globs in rules.items():
+        if category not in CATEGORIES:
+            raise HarnessError(f"{CONFIG}: unknown approvals category {category}; expected one of {', '.join(CATEGORIES)}")
+        if not isinstance(globs, list) or not all(isinstance(glob, str) and glob for glob in globs):
+            raise HarnessError(f"{CONFIG}: approvals {category} must be a list of path glob strings")
+    return rules
 
 
 def managed_agents(path):
@@ -320,8 +343,9 @@ def task_new(root, args):
         record["base"] = args.base
     write_json(folder / "task.json", record)
     design = "\n## Design and rollout\n\nOutline decisions, trade-offs, and migration if relevant.\n" if args.track == "feature" else ""
+    risk = f"\n{RISK_HEADING}\n\nNone.\n"
     documents.mkdir(parents=True)
-    write(documents / "BRIEF.md", ("# Brief\n\n## Goal and scope\n\n## Acceptance criteria\n" + design).encode())
+    write(documents / "BRIEF.md", ("# Brief\n\n## Goal and scope\n\n## Acceptance criteria\n" + risk + design).encode())
     write(documents / "HANDOFF.md", b"# Handoff\n\n## Changes and evidence\n\n## Review and disposition\n")
     print(documents)
 
@@ -346,6 +370,132 @@ def task_show(root, args):
 def task_list(root, _args):
     for task in all_tasks(root):
         print(f"{task['id']}\t{task['status']}\t{task['branch']}\t{task['title']}")
+
+
+def risk_section(lines):
+    """(start, end) line indexes of the Risk and approvals section body, or None."""
+    for index, line in enumerate(lines):
+        if line.rstrip() == RISK_HEADING:
+            end = next((later for later in range(index + 1, len(lines)) if lines[later].startswith("## ")), len(lines))
+            return index + 1, end
+    return None
+
+
+def approved_categories(text):
+    lines = text.split("\n")
+    section = risk_section(lines)
+    if section is None:
+        return set()
+    return {match[1] for line in lines[section[0]:section[1]] if (match := APPROVAL.fullmatch(line.rstrip()))}
+
+
+def task_approve(root, args):
+    if args.category not in CATEGORIES:
+        raise HarnessError(f"Unknown category {args.category}; expected one of {', '.join(CATEGORIES)}")
+    who, note = args.by.strip(), (args.note or "").strip()
+    if not who or len(who.splitlines()) > 1 or len(note.splitlines()) > 1:
+        raise HarnessError("--by must be a nonblank name, and --by and --note must each be a single line")
+    ident = args.task or current_task(root)
+    read_task(root, ident)
+    require_task_branch(root, ident)
+    brief = documents_dir(root, ident) / "BRIEF.md"
+    if not brief.is_file():
+        raise HarnessError(f"{RECORDS}/{ident}/BRIEF.md is missing from this worktree")
+    entry = f"- Approved: {args.category} by {who} on {datetime.date.today().isoformat()}" + (f": {note}" if note else "")
+    # Split on \n only, so other line-break characters in the brief survive the rewrite unchanged.
+    lines = brief.read_bytes().decode("utf-8").split("\n")
+    if lines[-1] == "":
+        lines.pop()
+    section = risk_section(lines)
+    if section is None:
+        while lines and not lines[-1].strip():
+            lines.pop()
+        lines += ["", RISK_HEADING, "", entry]
+    else:
+        start, end = section
+        if [line.strip() for line in lines[start:end] if line.strip()] == ["None."]:
+            # The first approval replaces the template's lone placeholder.
+            body = [line for line in lines[start:end] if line.strip() != "None."]
+            lines[start:end] = body
+            end = start + len(body)
+        last = end
+        while last > start and not lines[last - 1].strip():
+            last -= 1
+        insert = [entry] if last > start and lines[last - 1].startswith("- Approved: ") else ["", entry]
+        if end < len(lines):
+            insert.append("")
+        lines[last:end] = insert
+    write(brief, ("\n".join(lines) + "\n").encode())
+    print(entry)
+    print(f"Commit {RECORDS}/{ident}/BRIEF.md to record the approval")
+
+
+def approval_base(root, task):
+    """The commit the task's changes are measured from: its base, else origin/HEAD, else the default local branch.
+
+    A recorded base that doesn't resolve falls back to the default-branch candidates.
+    """
+    candidates = [task["base"], f"origin/{task['base']}"] if task.get("base") else []
+    remote = default_branch(root)
+    if remote:
+        candidates.append(remote)
+    local = run_quiet(root, "git", "config", "init.defaultBranch")
+    candidates += [f"refs/heads/{name}" for name in (local, "main", "master") if name]
+    for name in candidates:
+        commit = run_quiet(root, "git", "rev-parse", "--verify", "--quiet", "--end-of-options", name + "^{commit}")
+        if commit:
+            return name, commit
+    return None
+
+
+def base_approval_rules(root, fork):
+    """The approvals config at the merge-base; absent or invalid there adds no rules."""
+    try:
+        config = json.loads(git(root, "show", f"{fork}:{CONFIG}").decode("utf-8"))
+        return approval_rules(config) if isinstance(config, dict) else {}
+    except (HarnessError, ValueError):
+        return {}
+
+
+def require_approvals(root, ident, task):
+    """Fail unless the committed brief approves every configured category whose paths this task changes.
+
+    The rules are the union of the base revision's and the branch's approvals, so a branch can't weaken its own gate.
+    """
+    config = project_path(root, CONFIG)
+    branch_rules = approval_rules(read_json(config)) if config.exists() else {}
+    base = approval_base(root, task)
+    if base is None:
+        if branch_rules:
+            raise HarnessError("Cannot find the task's base or the default branch to check approvals; "
+                               "fetch origin or create the base branch locally")
+        return
+    name, commit = base
+    fork = git(root, "merge-base", commit, "HEAD").strip().decode("ascii")
+    rules = {}
+    for source in (base_approval_rules(root, fork), branch_rules):
+        for category, globs in source.items():
+            merged = rules.setdefault(category, [])
+            merged += [glob for glob in globs if glob not in merged]
+    if not rules:
+        return
+    changed = [os.fsdecode(path) for path in
+               git(root, "diff", "--name-only", "--no-renames", "-z", fork, "HEAD").split(b"\0") if path]
+    changed = [path for path in changed if not path.startswith(f"{RECORDS}/")]
+    try:
+        brief = git(root, "show", f"HEAD:{RECORDS}/{ident}/BRIEF.md").decode("utf-8")
+    except HarnessError:
+        brief = ""
+    approved = approved_categories(brief)
+    missing = []
+    for category, globs in rules.items():
+        paths = [path for path in changed if any(fnmatchcase(path, glob) for glob in globs)]
+        if paths and category not in approved:
+            missing.append(f"{category} ({', '.join(paths)})")
+    if missing:
+        raise HarnessError(f"Changes since {name} need a recorded approval in the committed brief: "
+                           f"{'; '.join(missing)}. Get the user's explicit agreement, run task approve, "
+                           "and commit the brief")
 
 
 def require_task_branch(root, ident):
@@ -402,6 +552,8 @@ def task_status(root, args):
         raise HarnessError(f"Not a valid transition: {old} -> {new}")
     if new in NEEDS_COMMIT and git(root, "status", "--porcelain", "--untracked-files=normal"):
         raise HarnessError(f"Commit the task work on {task['branch']} first")
+    if new in NEEDS_COMMIT:
+        require_approvals(root, args.id, task)
     if new in NEEDS_EVIDENCE:
         evidence = task_dir(root, args.id) / "evidence.json"
         if not evidence.exists():
@@ -778,6 +930,12 @@ def parser():
     status = command(tasks, "status", task_status, "move a task to its next status: [id] status")
     status.add_argument("id", metavar="[id]")
     status.add_argument("status", nargs="?", help=f"one of {', '.join(NEXT_STATUS)}")
+    approve = command(tasks, "approve", task_approve,
+                      "record the user's approval of a high-risk category in the task's BRIEF.md")
+    approve.add_argument("category", help=f"one of {', '.join(CATEGORIES)}")
+    approve.add_argument("--by", required=True, help="who approved, as the user stated it")
+    approve.add_argument("--note", help="the user's words or context")
+    approve.add_argument("--task", type=slug, help="task id (default: the current task branch)")
 
     trees = commands.add_parser("worktree", help="manage isolated task checkouts").add_subparsers(required=True)
     tree = command(trees, "new", worktree_new, "create a worktree and task branch", ident=True)

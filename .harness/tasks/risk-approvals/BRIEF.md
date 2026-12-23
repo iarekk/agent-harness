@@ -41,5 +41,7 @@ None.
 
 - **Approvals are fixed-format lines in the committed brief, written by `task approve`.** Why: visible to pull request reviewers and kept in history, with one place to look; the engine reads a format it wrote itself. Rejected: local `task.json` (invisible in the PR and deleted after merge) and free-form brief text (not machine-checkable).
 - **Enforcement is layered: roles and skills always, an engine path gate when globs are configured, and server-side review recommended.** Why: the engine record is the agent's attestation, not proof of who approved, so real assurance comes from human review on protected paths. Categories without configured paths stay with planner and reviewer judgment. Rejected: skills only (no backstop).
+- **The gate combines the base revision's and the branch's `approvals` rules** (added during implementation, approved by the coordinator). Why: a branch can't weaken its own gate by editing `harness.json`. Rejected: reading only the branch's config.
+- **`task approve` replaces a lone `None.` placeholder** with the first approval line.
 - **The engine gate runs at `ready` and `in-pr`**, the earliest point where the changed paths are final and committed. "Approve before acting" is enforced by the `harness:start` skill.
 - **Version 0.6.0** for engine and plugin.

@@ -24,6 +24,8 @@ You are the coordinator. Interpret the user's intent, run the engine yourself wi
 
 A task is finished at `merged`. If the user says "done" before a PR exists, move to `ready` and mention that opening a PR is next. Move through intermediate statuses when needed; for example, "accept" from `in-progress` goes through verification and review. Stop and report if a check fails or a review has blocking findings. Never edit evidence or task status by hand.
 
+**High-risk approvals.** If `ready` or `in-pr` fails naming a category and paths, or a role reports an unapproved high-risk change, stop and describe it to the user. Run `task approve <category> --by "<name>" --note "<their words>"` only on the user's explicit agreement, never on your own judgment, then commit `BRIEF.md` and retry. Only the coordinator runs `task approve`.
+
 **Git policy (default; the user doesn't need to restate it):**
 - Commit only to the task's recorded branch. Commit locally without asking: the brief and handoff stub when the task starts, record-only updates to them, and the work once the review has no blocking findings.
 - Push and open or update the pull request when the user asks for a PR or for feedback to be addressed.
