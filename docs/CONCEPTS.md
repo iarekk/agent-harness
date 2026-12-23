@@ -43,6 +43,6 @@ python3 .harness/harness.py task status merged
 
 Inside a task worktree, commands default to the task for the current branch.
 
-Use `/agent` in Copilot CLI to select a role if you want to drive each handoff yourself. For a prompt run, pass the namespaced role, e.g. `--agent agent-harness:harness-reviewer`. Review in a fresh session in the task worktree and supply the diff. From the primary checkout, `worktree remove greeting` removes a clean task checkout, not its branch or task record. Don't remove a worktree with local data you still need.
+Use `/agent` in Copilot CLI to select a role if you want to drive each handoff yourself. For a prompt run, pass the namespaced role, e.g. `--agent agent-harness:harness-reviewer`. Review in a fresh session in the task worktree and supply the diff. From the primary checkout, `worktree remove greeting` removes a clean task checkout. Once the task is merged or abandoned it also deletes the local branch and task record; `worktree clean` does that for every finished task. Don't remove a worktree with local data you still need.
 
 When verification refuses a transition, treat it as information: the checks didn't pass on the current inputs. When the same obstacle occurs twice, write a local `feedback new` note and decide whether the right fix is a project check, better docs, or a shared harness improvement.

@@ -14,7 +14,7 @@ import sys
 import tempfile
 
 
-VERSION = "0.3.0"
+VERSION = "0.4.0"
 SOURCE = Path(__file__).resolve()
 ENGINE = ".harness/harness.py"
 CONFIG = "harness.json"
@@ -446,11 +446,48 @@ def worktree_remove(root, args):
         require_task_branch(path, args.id)
         status = read_task(root, args.id)["status"]
     git(root, "worktree", "remove", str(path))
-    if status in ("merged", "abandoned") and not args.keep_record:
-        shutil.rmtree(record)
-        print(f"Removed {path} and its {status} task record; kept branch {branch}")
+    print(f"Removed {path}")
+    if status in FINISHED:
+        retire(root, args.id, branch, args.keep_record, args.keep_branch)
     else:
-        print(f"Removed {path}; kept branch {branch} and any task record")
+        print(f"Kept branch {branch} and any task record")
+
+
+FINISHED = ("merged", "abandoned")
+
+
+def retire(root, ident, branch, keep_record=False, keep_branch=False):
+    """Delete a finished task's local branch and record, which its pull request supersedes."""
+    if branch and not keep_branch and run_quiet(root, "git", "rev-parse", "--verify", "--quiet",
+                                                f"refs/heads/{branch}") is not None:
+        git(root, "branch", "-D", "--", branch)
+        print(f"Deleted local branch {branch}")
+    if not keep_record and task_dir(root, ident).exists():
+        shutil.rmtree(task_dir(root, ident))
+        print(f"Deleted task record {ident}")
+
+
+def worktree_clean(root, args):
+    """Remove worktrees, local branches, and records of every merged or abandoned task."""
+    run_quiet(root, "git", "fetch", "--prune", "--quiet", "origin")
+    folder = project_path(root, RECORDS)
+    finished = [path.parent.name for path in sorted(folder.glob("*/task.json"))
+                if json.loads(path.read_text(encoding="utf-8")).get("status") in FINISHED] if folder.is_dir() else []
+    if not finished:
+        print("No merged or abandoned tasks to clean up")
+    for ident in finished:
+        task = read_task(root, ident)
+        path = worktree_path(root, ident)
+        if path.is_dir():
+            if path == root:
+                print(f"Skipped {ident}: it is the current checkout")
+                continue
+            if git(path, "status", "--porcelain", "--untracked-files=normal"):
+                print(f"Skipped {ident}: {path} has uncommitted changes")
+                continue
+            git(root, "worktree", "remove", str(path))
+            print(f"Removed {path}")
+        retire(root, ident, task.get("branch"), args.keep_record, args.keep_branch)
 
 
 def feedback_new(root, args):
@@ -574,15 +611,23 @@ def doctor(root, _args):
             if shutil.which("gh") else None
         legacy_checks = run_quiet(root, "gh", "api", f"repos/{repo}/branches/{branch}/protection/required_status_checks",
                                   "--jq", ".contexts | length") if shutil.which("gh") else None
-        squash = run_quiet(root, "gh", "api", f"repos/{repo}", "--jq",
-                           '"\\(.squash_merge_commit_title)/\\(.squash_merge_commit_message)"') if shutil.which("gh") else None
-        if squash:
+        settings = run_quiet(root, "gh", "api", f"repos/{repo}", "--jq",
+                             '"\\(.squash_merge_commit_title)/\\(.squash_merge_commit_message) '
+                             '\\(.delete_branch_on_merge) \\(.allow_auto_merge)"') if shutil.which("gh") else None
+        if settings:
+            squash, delete_branch, auto_merge = settings.split()
             report("merge", "squash commit", "PR title and description" if squash == "PR_TITLE/PR_BODY" else
                    f"{squash}; set PR_TITLE/PR_BODY so merge commits keep the PR's decisions")
+            report("merge", "delete branch on merge", "on" if delete_branch == "true" else
+                   "off; merged branches pile up on GitHub")
+            report("merge", "auto-merge", "allowed" if auto_merge == "true" else
+                   "off; merging when checks pass needs the session to wait")
         if rules is not None or legacy_checks is not None:
             required = "required_status_checks" in (rules or "").split(",") or legacy_checks not in (None, "0")
+            workflows = [path.name for path in root.glob(".github/workflows/*.y*ml")]
             report("ci", f"{repo} {branch}", "required status checks" if required else
-                   "no required status checks; merges rely on local checks only")
+                   "no required status checks; workflows run but don't gate merges, so auto-merge won't wait for them"
+                   if workflows else "no required status checks; merges rely on local checks only")
     return 1 if failed else 0
 
 
@@ -666,8 +711,11 @@ def parser():
     tree.add_argument("--base", help="commit to start from (default: HEAD)")
     tree.add_argument("--branch", help=f"branch name (default: harness.json branch pattern, else {DEFAULT_BRANCH})")
     command(trees, "list", worktree_list, "list Git worktrees")
-    command(trees, "remove", worktree_remove, "remove a clean task worktree", ident=True).add_argument(
-        "--keep-record", action="store_true", help="keep a merged or abandoned task's record")
+    remove = command(trees, "remove", worktree_remove, "remove a clean task worktree", ident=True)
+    clean = command(trees, "clean", worktree_clean, "remove worktrees, branches, and records of all finished tasks")
+    for sub in (remove, clean):
+        sub.add_argument("--keep-record", action="store_true", help="keep finished tasks' records")
+        sub.add_argument("--keep-branch", action="store_true", help="keep finished tasks' local branches")
 
     feedback = commands.add_parser("feedback", help="record reusable workflow improvements").add_subparsers(required=True)
     command(feedback, "new", feedback_new, "record feedback locally", ident=True).add_argument("--title", required=True)

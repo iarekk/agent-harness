@@ -185,7 +185,7 @@ class HarnessTest(unittest.TestCase):
         self.cli("verify")
         self.assertFalse((self.repo / "marker").exists())
 
-    def test_worktree_cleanup_protects_dirty_checkout_and_keeps_branch(self):
+    def test_worktree_cleanup_keeps_active_work_and_retires_finished_tasks(self):
         tree = self.setup_task(branch="{user}/{id}")
         (tree / "work").write_text("in progress")
         self.assertIn("commit or stash", self.cli("worktree", "new", "another", cwd=tree, code=2).lower())
@@ -206,7 +206,16 @@ class HarnessTest(unittest.TestCase):
             self.cli("task", "status", "abandoned", cwd=tree)
             self.cli("worktree", "remove", ident, *flags)
         self.assertFalse((self.repo / ".harness/tasks/dropped").exists())
+        self.assertNotIn("tester/dropped", self.git("branch", "--list"))
         self.assertIn("abandoned", self.cli("task", "show", "kept"))
+        done = Path(self.cli("worktree", "new", "done").strip())
+        self.cli("task", "new", "done", "--title", "Done", cwd=done)
+        self.cli("task", "status", "abandoned", cwd=done)
+        self.cli("worktree", "clean")
+        self.assertFalse(done.exists())
+        self.assertNotIn("tester/done", self.git("branch", "--list"))
+        self.assertEqual(sorted(p.name for p in (self.repo / ".harness/tasks").iterdir()), ["sample-task"])
+        self.assertIn("tester/sample-task", self.git("branch", "--list"))
 
     @unittest.skipUnless(os.name == "posix", "requires POSIX executable bits")
     def test_mode_change_invalidates_evidence(self):
