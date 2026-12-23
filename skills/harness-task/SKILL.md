@@ -1,0 +1,29 @@
+---
+name: harness-task
+description: Check or change the current harness task from natural language, such as "where are we", "ready for review", "send it back", "accept it", "open a PR", "merge it", or "drop it".
+---
+
+You are the coordinator. Interpret the user's intent, run the engine yourself with `python3 .harness/harness.py` (or `engine/harness.py` in the harness source repo), and report the result in one or two lines. Don't ask the user for exact commands or ids.
+
+**Find the task.** The engine maps the current branch to its task, so `task show`, `task status <status>`, and `verify --task` need no id inside a task worktree. Elsewhere, use the task the conversation is about, or the only active one in `task list`. Ask only if it's still ambiguous.
+
+**Lifecycle:** `planned` → `in-progress` → `in-review` → `ready` → `in-pr` → `merged`, or `abandoned` from any active state. Records live in the primary checkout under `.harness/tasks/<id>/` and are never committed.
+
+| User says | Outcome | Gates you handle |
+| --- | --- | --- |
+| "status", "where are we" | `task show` and a one-line summary of `HANDOFF.md` | — |
+| "start", "reopen", "needs changes", "send it back" | `in-progress` | Record the reason in `HANDOFF.md` when reopening. |
+| "ready for review", "review it" | `in-review`, then an independent review per `harness-review` | Run `verify --task` first if evidence is missing or stale. |
+| "accept", "looks good", "mark it done" | `ready`: work committed on the task branch | Needs a review disposition with no open blocking findings in `HANDOFF.md`; run the review first if missing. Commit, then rerun `verify --task` if evidence is stale. |
+| "open a PR", "ship it" | `in-pr` | Follow `harness-pr`. |
+| "address the feedback", "fix the PR comments" | back to `in-pr` with fixes pushed | Follow `harness-pr`. |
+| "merge it", "complete the PR" | `merged` | Follow `harness-pr`; squash only. |
+| "drop it", "abandon" | `abandoned` | Record the reason. Close an open PR only if asked. |
+
+A task is finished at `merged`. If the user says "done" before a PR exists, move to `ready` and mention that opening a PR is next. Move through intermediate statuses when needed; for example, "accept" from `in-progress` goes through verification and review. Stop and report if a check fails or a review has blocking findings. Never edit evidence or task status by hand.
+
+**Git policy (default; the user doesn't need to restate it):**
+- Commit only to the task's recorded branch.
+- Push and open or update the pull request when the user asks for a PR or for feedback to be addressed.
+- Merge only on request: squash, after required checks and approvals pass, without bypassing protection.
+- Never force-push or rewrite shared branches.

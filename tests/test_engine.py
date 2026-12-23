@@ -19,6 +19,7 @@ class HarnessTest(unittest.TestCase):
         self.git("init", "-b", "main")
         self.git("config", "user.name", "Harness Test")
         self.git("config", "user.email", "harness@example.invalid")
+        self.git("config", "harness.user", "tester")
 
     def git(self, *args, cwd=None):
         return subprocess.run(
@@ -33,14 +34,14 @@ class HarnessTest(unittest.TestCase):
         self.assertEqual(result.returncode, code, result.stdout + result.stderr)
         return result.stdout + result.stderr
 
-    def configure(self, root, *entries):
-        (root / "harness.json").write_text(json.dumps({"schema": 1, "checks": entries}))
+    def configure(self, root, *entries, **extra):
+        (root / "harness.json").write_text(json.dumps({"schema": 1, "checks": entries, **extra}))
 
-    def setup_task(self):
+    def setup_task(self, **extra):
         self.cli("init", "--profile", "generic")
         self.configure(self.repo, {
             "name": "check", "argv": [sys.executable, "-c", "assert open('sample').read() == 'ready'"],
-        })
+        }, **extra)
         (self.repo / "sample").write_text("ready")
         (self.repo / ".gitignore").write_text("local.log\n")
         self.git("add", ".")
@@ -67,11 +68,51 @@ class HarnessTest(unittest.TestCase):
         self.assertEqual(agents.read_bytes(), instructions)
         self.assertEqual(config.read_bytes(), modified)
         newer = self.repo.parent / "new-harness.py"
-        newer.write_bytes(SOURCE.read_bytes().replace(b'VERSION = "0.1.0"', b'VERSION = "9.0.0"'))
+        newer.write_bytes(SOURCE.read_bytes().replace(b'VERSION = "0.2.0"', b'VERSION = "9.0.0"'))
         self.cli("upgrade", source=newer)
         self.assertEqual(engine.read_bytes(), newer.read_bytes())
         self.assertEqual(agents.read_bytes(), instructions)
         self.assertEqual(config.read_bytes(), modified)
+
+    def test_doctor_reports_setup_gaps_and_repeated_init_changes_nothing(self):
+        self.assertIn("[engine] .harness/harness.py: missing", self.cli("doctor", code=1))
+        self.cli("init", "--profile", "generic")
+        self.configure(self.repo, {"name": "check", "argv": [sys.executable, "-c", "pass"]})
+        self.git("add", ".")
+        self.git("commit", "-m", "Adopt harness")
+        self.cli("doctor")
+        newer = self.repo.parent / "new-harness.py"
+        newer.write_bytes(SOURCE.read_bytes().replace(b'VERSION = "0.2.0"', b'VERSION = "9.0.0"')
+                          .replace(b"Never force-push", b"Still never force-push"))
+        self.cli("init", source=newer)
+        self.assertEqual("", self.git("status", "--porcelain"))
+        report = self.cli("doctor", source=newer)
+        self.assertIn("0.2.0, outdated", report)
+        self.assertIn("managed block: outdated", report)
+        (self.repo / "docs/adr/README.md").unlink()
+        self.assertIn("docs/adr/README.md: missing", self.cli("doctor", code=1))
+
+    def test_flags_legacy_records_and_unmerged_base(self):
+        self.cli("init", "--profile", "generic")
+        self.configure(self.repo, {"name": "check", "argv": [sys.executable, "-c", "pass"]})
+        for name in ("task.json", "HANDOFF.md"):
+            (self.repo / "tasks/old").mkdir(parents=True, exist_ok=True)
+            (self.repo / "tasks/old" / name).write_text("{}")
+        self.git("add", ".")
+        self.git("commit", "-m", "Adopt harness")
+        self.assertIn("tasks/old; remove them", self.cli("doctor", code=1))
+        self.assertIn("Obsolete committed task records: tasks/old", self.upgrade_with_copy())
+        self.git("update-ref", "refs/remotes/origin/main", "main")
+        self.git("symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main")
+        self.git("checkout", "-q", "-b", "side")
+        self.git("commit", "-q", "--allow-empty", "-m", "Unmerged")
+        self.git("checkout", "-q", "main")
+        self.assertIn("side is not merged into origin/main", self.cli("worktree", "new", "stacked", "--base", "side"))
+
+    def upgrade_with_copy(self):
+        newer = self.repo.parent / "copy-harness.py"
+        newer.write_bytes(SOURCE.read_bytes())
+        return self.cli("upgrade", source=newer)
 
     def test_refuses_to_write_through_symlinked_harness_directory(self):
         external = self.repo.parent / "external"
@@ -80,24 +121,34 @@ class HarnessTest(unittest.TestCase):
         self.assertIn("symlink", self.cli("init", code=2))
         self.assertFalse((external / "harness.py").exists())
 
-    def test_evidence_tracks_worktree_content_not_task_notes_or_commits(self):
+    def test_lifecycle_gates_on_fresh_evidence_and_committed_work(self):
         tree = self.setup_task()
-        task = tree / "tasks/sample-task"
+        records = self.repo / ".harness/tasks/sample-task"
+        self.assertEqual("", self.git("status", "--porcelain"))
+        self.assertIn("iarekk/sample-task", self.cli("task", "list"))
         self.assertIn("Run verify", self.cli("task", "status", "sample-task", "in-review", cwd=tree, code=2))
         self.cli("verify", "--task", "sample-task", cwd=tree, source=tree / ".harness/harness.py")
-        (task / "HANDOFF.md").write_text("Reviewer notes")
+        (records / "HANDOFF.md").write_text("Reviewer notes")
         (tree / "local.log").write_text("Ignored output")
-        self.git("add", ".", cwd=tree)
-        self.git("commit", "-m", "Record task", cwd=tree)
         self.cli("task", "status", "sample-task", "in-review", cwd=tree)
-        extra = tree / "untracked source"
-        extra.write_text("new input")
-        self.assertIn("stale", self.cli("task", "status", "sample-task", "done", cwd=tree, code=2))
-        extra.unlink()
         (tree / "sample").write_text("changed")
-        self.assertIn("stale", self.cli("task", "status", "sample-task", "done", cwd=tree, code=2))
+        self.assertIn("Commit the task work", self.cli("task", "status", "sample-task", "ready", cwd=tree, code=2))
+        self.git("commit", "-am", "Change sample", cwd=tree)
+        self.assertIn("stale", self.cli("task", "status", "sample-task", "ready", cwd=tree, code=2))
         (tree / "sample").write_text("ready")
-        self.cli("task", "status", "sample-task", "done", cwd=tree)
+        self.git("commit", "-am", "Restore sample", cwd=tree)
+        for status in ("ready", "in-pr", "merged"):
+            self.cli("task", "status", status, cwd=tree)
+        self.assertIn("Not a valid transition", self.cli("task", "status", "in-progress", cwd=tree, code=2))
+
+    def test_task_commands_default_to_current_task_branch(self):
+        tree = self.setup_task()
+        engine = tree / ".harness/harness.py"
+        self.cli("verify", "--task", cwd=tree, source=engine)
+        self.assertIn("in-progress -> in-review", self.cli("task", "status", "in-review", cwd=tree, source=engine))
+        self.assertIn('"in-review"', self.cli("task", "show", cwd=tree, source=engine))
+        self.assertIn("not a task branch", self.cli("task", "status", "ready", code=2))
+        self.assertIn("Unknown status", self.cli("task", "status", "sample-task", "finished", cwd=tree, code=2))
 
     def test_verify_rejects_check_that_mutates_inputs(self):
         tree = self.setup_task()
@@ -106,7 +157,7 @@ class HarnessTest(unittest.TestCase):
         })
         result = self.cli("verify", "--task", "sample-task", cwd=tree, code=1)
         self.assertIn("inputs changed", result)
-        evidence = json.loads((tree / "tasks/sample-task/evidence.json").read_text())
+        evidence = json.loads((self.repo / ".harness/tasks/sample-task/evidence.json").read_text())
         self.assertFalse(evidence["passed"])
 
     def test_failing_rerun_invalidates_old_evidence_even_with_same_inputs(self):
@@ -133,7 +184,8 @@ class HarnessTest(unittest.TestCase):
         self.assertFalse((self.repo / "marker").exists())
 
     def test_worktree_cleanup_protects_dirty_checkout_and_keeps_branch(self):
-        tree = self.setup_task()
+        tree = self.setup_task(branch="{user}/{id}")
+        (tree / "work").write_text("in progress")
         self.assertIn("commit or stash", self.cli("worktree", "new", "another", cwd=tree, code=2).lower())
         self.cli("worktree", "remove", "sample-task", code=2)
         self.assertTrue(tree.is_dir())
@@ -141,7 +193,11 @@ class HarnessTest(unittest.TestCase):
         self.git("commit", "-m", "Record work", cwd=tree)
         self.cli("worktree", "remove", "sample-task")
         self.assertFalse(tree.exists())
-        self.assertIn("harness/sample-task", self.git("branch", "--list"))
+        self.assertIn("tester/sample-task", self.git("branch", "--list"))
+        self.assertIn("in-progress", self.cli("task", "show", "sample-task"))
+        orphan = Path(self.cli("worktree", "new", "orphan").strip())
+        self.cli("worktree", "remove", "orphan")
+        self.assertFalse(orphan.exists())
 
     @unittest.skipUnless(os.name == "posix", "requires POSIX executable bits")
     def test_mode_change_invalidates_evidence(self):
