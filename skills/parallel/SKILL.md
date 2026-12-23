@@ -1,5 +1,5 @@
 ---
-name: harness-parallel
+name: parallel
 description: Split independent coding tasks into separate worktrees and coordinate their handoffs.
 ---
 

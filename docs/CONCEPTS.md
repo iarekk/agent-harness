@@ -12,10 +12,10 @@ An **agent** reads, proposes, or edits. A **harness** gives it a place to work, 
 
 Start `copilot` in the project's primary checkout. The default agent is the coordinator: it runs the harness commands, and you make the decisions.
 
-1. Select `harness-planner` with `/agent` and describe the feature. Settle any open decisions it raises, then switch back to the default agent.
-2. Run `/agent-harness:harness-start <id> --track feature` (or `small`). The coordinator creates the worktree, writes the approved brief, and moves the task to `in-progress`. Paste the `/cwd <path>` line it gives you.
-3. Run `/agent-harness:harness-workflow` to implement, verify, and review. It delegates to the implementer and reviewer and stops for your decisions.
-4. A clean review ends with a local commit on the task branch and the task at `ready`; nothing is pushed until you ask for a PR. Steer it in plain words: "ready for review", "send it back", "accept it", "open a PR", "address the feedback", or "merge it". The `harness-task` and `harness-pr` skills map these to status changes and run any missing verification or review first.
+1. Select `harness:planner` with `/agent` and describe the feature. Settle any open decisions it raises, then switch back to the default agent.
+2. Run `/harness:start <id> --track feature` (or `small`). The coordinator creates the worktree, writes the approved brief, and moves the task to `in-progress`. Paste the `/cwd <path>` line it gives you.
+3. Run `/harness` to implement, verify, and review. It delegates to the implementer and reviewer and stops for your decisions.
+4. A clean review ends with a local commit on the task branch and the task at `ready`; nothing is pushed until you ask for a PR. Steer it in plain words: "ready for review", "send it back", "accept it", "open a PR", "address the feedback", or "merge it". The `harness:task` and `harness:pr` skills map these to status changes and run any missing verification or review first.
 
 To run a command yourself without leaving Copilot, start the prompt with `!`, e.g. `!python3 .harness/harness.py task list`.
 
@@ -43,6 +43,6 @@ python3 .harness/harness.py task status merged
 
 Inside a task worktree, commands default to the task for the current branch.
 
-Use `/agent` in Copilot CLI to select a role if you want to drive each handoff yourself. For a prompt run, pass the namespaced role, e.g. `--agent agent-harness:harness-reviewer`. Review in a fresh session in the task worktree and supply the diff. From the primary checkout, `worktree remove greeting` removes a clean task checkout. Once the task is merged or abandoned it also deletes the local branch and task record; `worktree clean` does that for every finished task. Don't remove a worktree with local data you still need.
+Use `/agent` in Copilot CLI to select a role if you want to drive each handoff yourself. For a prompt run, pass the namespaced role, e.g. `--agent harness:reviewer`. Review in a fresh session in the task worktree and supply the diff. From the primary checkout, `worktree remove greeting` removes a clean task checkout. Once the task is merged or abandoned it also deletes the local branch and task record; `worktree clean` does that for every finished task. Don't remove a worktree with local data you still need.
 
 When verification refuses a transition, treat it as information: the checks didn't pass on the current inputs. When the same obstacle occurs twice, write a local `feedback new` note and decide whether the right fix is a project check, better docs, or a shared harness improvement.

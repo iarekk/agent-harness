@@ -1,5 +1,5 @@
 ---
-name: harness-adr
+name: adr
 description: Record a durable project architecture decision and its trade-offs.
 ---
 

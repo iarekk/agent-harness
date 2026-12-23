@@ -1,5 +1,5 @@
 ---
-name: harness-implementer
+name: implementer
 description: Implement one approved task and produce a handoff with executable evidence
 tools: ["read", "search", "edit", "execute"]
 ---

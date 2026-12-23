@@ -14,4 +14,4 @@ Git authority is a default policy, so users don't restate it per prompt:
 
 Server-side protection backs this up. `init` and `doctor` report whether the GitHub default branch is protected.
 
-The engine stays host-neutral: it gates transitions on local evidence and a clean tree. The `harness-pr` skill uses `gh` for pull requests, feedback threads, and merging.
+The engine stays host-neutral: it gates transitions on local evidence and a clean tree. The `harness:pr` skill uses `gh` for pull requests, feedback threads, and merging.

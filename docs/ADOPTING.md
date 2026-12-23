@@ -45,7 +45,7 @@ Agents may push task branches and, on request, squash-merge pull requests, so th
 - `[ci]`: warns when the default branch has no required status checks. Without them, "green" means local checks only, or CI that runs but doesn't gate merges, so auto-merge won't wait for it.
 - `[legacy]`: task records committed by engine 0.1.0 under `tasks/<id>/`. Remove them in the upgrade pull request.
 
-`harness-start` runs `doctor` before opening a task. When a task's base isn't merged into the default branch, `worktree new` warns, and the skill asks whether to start from the default branch instead, include the base's changes, or stack the pull request.
+The `harness:start` skill runs `doctor` before opening a task. When a task's base isn't merged into the default branch, `worktree new` warns, and the skill asks whether to start from the default branch instead, include the base's changes, or stack the pull request.
 
 ### Upgrading deliberately
 

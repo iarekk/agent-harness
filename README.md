@@ -8,10 +8,10 @@ You need Git, Python 3.10+, Copilot CLI for the agents, and the project's own to
 
 ```sh
 copilot plugin marketplace add ~/dev/agent-harness
-copilot plugin install agent-harness@agent-harness
+copilot plugin install harness@agent-harness
 ```
 
-If you previously installed the plugin directly, uninstall that copy with `copilot plugin uninstall agent-harness` before installing from the marketplace. Then, in Copilot at the project root, say **"set up the harness"**. The `harness-setup` skill adopts or upgrades the harness, changing only what is missing or outdated. Say **"check the harness setup"** for a report that changes nothing. The equivalent commands are:
+If you installed an earlier version under the name `agent-harness`, first update this checkout to a version where the plugin is named `harness`, then run `copilot plugin uninstall agent-harness`, install `harness@agent-harness`, and `/skills reload` in open sessions. Then, in Copilot at the project root, say **"set up the harness"**. The `harness:setup` skill adopts or upgrades the harness, changing only what is missing or outdated. Say **"check the harness setup"** for a report that changes nothing. The equivalent commands are:
 
 ```sh
 python3 ~/dev/agent-harness/engine/harness.py doctor    # read-only report; works before adoption
@@ -20,7 +20,7 @@ python3 .harness/harness.py verify
 copilot
 ```
 
-Replace `elixir` with `dotnet`, `haskell` (Cabal), `python`, or `generic`. Omit `--profile` to detect a single stack at the repo root. Review `harness.json` before running checks and commit the adoption files before branching for a task. In Copilot, ask: **"Use `harness-workflow` to take this task from a brief to a pull request."** Agents commit only to the task branch (locally, once review is clean), push or open a PR when you ask, and squash-merge only on request.
+Replace `elixir` with `dotnet`, `haskell` (Cabal), `python`, or `generic`. Omit `--profile` to detect a single stack at the repo root. Review `harness.json` before running checks and commit the adoption files before branching for a task. In Copilot, ask: **"Use `/harness` to take this task from a brief to a pull request."** Agents commit only to the task branch (locally, once review is clean), push or open a PR when you ask, and squash-merge only on request.
 
 ## What goes in each repository?
 
