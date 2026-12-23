@@ -4,24 +4,32 @@ A workflow for coding with several Copilot CLI agents without making your projec
 
 ## Try it on one project
 
-You need Git, Python 3.9+, Copilot CLI for the agents, and the project's own toolchain. Clone this harness separately from your project. From the project root:
+You need Git, Python 3.9+, Copilot CLI for the agents, and the project's own toolchain. Clone this harness separately from your project and install the plugin once:
 
 ```sh
-python3 ~/dev/agent-harness/engine/harness.py init --profile elixir
-python3 .harness/harness.py doctor
-python3 .harness/harness.py verify
-copilot --plugin-dir ~/dev/agent-harness
+copilot plugin marketplace add ~/dev/agent-harness
+copilot plugin install agent-harness@agent-harness
 ```
 
-Replace `elixir` with `dotnet`, `haskell` (Cabal), `python`, or `generic`. Omit `--profile` to detect a single stack at the repo root. Review `harness.json` before running checks and commit the adoption files before branching for a task. In Copilot, ask: **"Use `harness-workflow` to take this task from a brief through local review. Don't publish it."**
+If you previously installed the plugin directly, uninstall that copy with `copilot plugin uninstall agent-harness` before installing from the marketplace. Then, in Copilot at the project root, say **"set up the harness"**. The `harness-setup` skill adopts or upgrades the harness, changing only what is missing or outdated. Say **"check the harness setup"** for a report that changes nothing. The equivalent commands are:
+
+```sh
+python3 ~/dev/agent-harness/engine/harness.py doctor    # read-only report; works before adoption
+python3 ~/dev/agent-harness/engine/harness.py init --profile elixir
+python3 .harness/harness.py verify
+copilot
+```
+
+Replace `elixir` with `dotnet`, `haskell` (Cabal), `python`, or `generic`. Omit `--profile` to detect a single stack at the repo root. Review `harness.json` before running checks and commit the adoption files before branching for a task. In Copilot, ask: **"Use `harness-workflow` to take this task from a brief to a pull request."** Agents commit only to the task branch, push or open a PR when you ask, and squash-merge only on request.
 
 ## What goes in each repository?
 
 | Layer | Where it lives | How it changes |
 | --- | --- | --- |
-| Copilot roles and skills | Shared harness checkout, loaded with `--plugin-dir` | All consumers pointed at that checkout see its current version. Use a release checkout if you want to pin these too. |
+| Copilot roles and skills | Shared harness checkout, registered as a local marketplace | New Copilot sessions see changes to that checkout. No reinstall or per-session flag. |
 | Verification engine | A checked-in `.harness/harness.py` in each project | Deliberate, reviewable upgrade. Verification works without Copilot or access to the shared repository. |
-| Checks, architecture, briefs, and handoffs | Each project's `harness.json`, `AGENTS.md`, `docs/`, and `tasks/` | Owned by that project. No template re-sync and no inherited language rules. |
+| Checks, architecture, and agent guidance | Each project's `harness.json`, `AGENTS.md`, and `docs/` | Owned by that project. No template re-sync and no inherited language rules. |
+| Task briefs, handoffs, and evidence | `.harness/tasks/<id>/` in the project's primary checkout, ignored by Git | Local working records. The pull request description carries what reviewers need. |
 
 Start with [the first-task guide](docs/CONCEPTS.md), then use [the adoption guide](docs/ADOPTING.md) to add a second project. [Architecture](docs/ARCHITECTURE.md) and [decision records](docs/adr/) explain the implementation and trade-offs.
 

@@ -1,8 +1,33 @@
 ---
 name: harness-setup
-description: Adopt or upgrade the harness in a Git project without overwriting existing project knowledge.
+description: Set up, check, or upgrade the harness in a Git project. Use for "set up the harness", "check the harness setup", "is the harness OK", or "upgrade the harness". Safe to rerun; it changes only what is missing or outdated.
 ---
 
-Find the reviewed shared harness checkout. From the project's Git root run `python3 /path/to/agent-harness/engine/harness.py init`. Choose `--profile generic` for a mixed repository and populate `harness.json` with the project's real checks. Explain each proposed command before the first run. Confirm `doctor` and `verify`, fill the architecture map, and review the adoption diff before committing.
+You are the coordinator. Run every command yourself. This skill is idempotent: on a correctly set up project it reports "nothing to do" and changes nothing.
 
-To upgrade, use the reviewed newer checkout's `engine/harness.py upgrade` from the project root. Compare the changes to the engine and managed `AGENTS.md` block; do not overwrite project configuration. Verify before committing.
+**1. Find the shared harness checkout.** It is the `agent-harness` plugin's marketplace source (`copilot plugin marketplace list`); ask the user if you can't find it. Call its engine `SHARED`, i.e. `python3 <checkout>/engine/harness.py`.
+
+**2. Diagnose.** From the project's Git root, run `SHARED doctor`. It never writes. Each line is `[item] detail: state`; it exits 1 when something is missing or broken. "outdated" is advisory and doesn't fail. If `harness.json` is valid, also run `python3 .harness/harness.py verify` for a baseline; it records no task evidence.
+
+**3. Decide the mode from the user's words.**
+- *Check* ("check", "is it OK", "status"): report the findings as a short list of problems and advisories, with the fix for each. Change nothing.
+- *Set up* or *upgrade*: fix only the failing or outdated items, as below. Skip everything that is already fine.
+
+**4. Converge.**
+
+| Finding | Action |
+| --- | --- |
+| Engine, config, records ignore, or docs missing | Run `SHARED init` (add `--profile generic` for a mixed repo). It fills gaps only and never overwrites existing files or the managed block. |
+| New or empty `harness.json` | Propose the project's real checks, explaining each command before its first run. |
+| Engine or managed `AGENTS.md` block outdated | Run `SHARED upgrade`, but only if `task list` shows no task in `in-progress`, `in-review`, `ready`, or `in-pr`, because evidence is bound to the engine version. Otherwise report it and defer. |
+| Obsolete committed `tasks/<id>/` records (`[legacy]`) | Remove them with `git rm -r` as part of the upgrade. Their history stays in Git. |
+| Push origin unreachable or no write access | Ask the user to unlock their key (`!ssh-add`) or fix credentials; never change remotes or credentials yourself. |
+| `user.email` missing, or not a GitHub no-reply address | Explain that GitHub rejects pushes that expose a private email (GH007) when email privacy is on. With the user's approval, set the no-reply address (`<id>+<login>@users.noreply.github.com`, from `gh api user`) for this repo or globally. |
+| `[ci]` no required status checks | Explain that "checks are green" then means local checks only. Offer to add a CI workflow running `python3 .harness/harness.py verify` and require it in the ruleset; do it only on request. |
+| Check tool missing | Report it; install only if the user asks. |
+| Default branch `NOT protected` | Explain the risk. With the user's approval, add a ruleset with `gh api`: require a pull request, squash merge only, block force pushes and deletion, no bypass actors. |
+| `docs/ARCHITECTURE.md` still the placeholder | Offer to fill in the architecture map from the code. |
+
+**5. Confirm.** Rerun `SHARED doctor` and `verify`. Finish with what changed, what was already fine, and anything deferred. Show the diff. Make setup and upgrade changes on their own branch from the up-to-date default branch (for example the project's branch pattern with id `harness-upgrade`), never inside a task branch, so feature pull requests contain only feature changes. Open its pull request when the user asks; never push to a protected default branch.
+
+In the harness source repository itself, run `python3 engine/harness.py doctor`; `init` and `upgrade` don't apply there.

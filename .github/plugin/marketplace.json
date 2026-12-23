@@ -1,0 +1,12 @@
+{
+  "name": "agent-harness",
+  "owner": {
+    "name": "iarekk"
+  },
+  "plugins": [
+    {
+      "name": "agent-harness",
+      "source": "./"
+    }
+  ]
+}

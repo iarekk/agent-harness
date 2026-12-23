@@ -1,6 +1,6 @@
 # Adopt and upgrade across projects
 
-Run the same `init` once in each project. There is no parent Git repository, submodule, or copying of agent prompts. For example:
+Install the shared Copilot plugin once using the [marketplace setup](../README.md#try-it-on-one-project), then run `init` once in each project. There is no parent Git repository, submodule, or copying of agent prompts. For example:
 
 ```sh
 cd ~/dev/my-mix-app
@@ -17,6 +17,7 @@ Treat profiles as starting points. Elixir starts with `mix format --check-format
 {
   "schema": 1,
   "profile": "dotnet",
+  "branch": "iarekk/{id}",
   "checks": [
     { "name": "unit-tests", "argv": ["dotnet", "test", "MyApp.slnx"] },
     { "name": "package-version", "argv": ["python3", "scripts/check_version.py"] }
@@ -24,10 +25,29 @@ Treat profiles as starting points. Elixir starts with `mix format --check-format
 }
 ```
 
+`branch` is optional; it sets the pattern for task branch names and defaults to the literal `iarekk/{id}`, which keeps one owner's task branches distinct in a shared repository. Other engineers should set their own prefix, such as `alex/{id}` or `feature/{id}`. To derive the prefix per engineer instead, opt into `{user}/{id}`; `{user}` comes from `git config harness.user`, or from your GitHub login via `gh`.
+
 Only add a version or automated acceptance check if the project needs it. If acceptance is manual, put the scenario in the brief and the observed result in the handoff. A passing command is not a substitute for human acceptance of UX or product behavior.
 
 Fill `docs/ARCHITECTURE.md` with entry points, module boundaries, and local setup. Keep existing project instructions outside the block marked `agent-harness`. Commit the engine, config, and project guidance. Keep generated build products ignored, and make any services or data directories distinct per worktree. Only run checks from a checkout you trust.
 
+### Protect the default branch
+
+Agents may push task branches and, on request, squash-merge pull requests, so the default branch needs server-side protection. `init` warns and `doctor` fails when a GitHub default branch is unprotected. Add a ruleset that requires a pull request, allows only squash merges, blocks force pushes and deletion, and has no bypass actors. Private repositories need a paid GitHub plan for protection; there, `doctor` reports the check as skipped, and you rely on the agents' policy alone.
+
+### Check before you start
+
+`doctor` never writes. Besides the setup itself, it checks what otherwise fails at pull request time:
+
+- `[push]`: origin is reachable without prompting and you have write access. A locked SSH key fails here; unlock it with `ssh-add`.
+- `[identity]`: `user.email` is set. It warns when the address isn't a GitHub no-reply one, because GitHub rejects pushes that expose a private email (GH007) when email privacy is on.
+- `[ci]`: warns when the default branch has no required status checks, so "green" would mean local checks only.
+- `[legacy]`: task records committed by engine 0.1.0 under `tasks/<id>/`. Remove them in the upgrade pull request.
+
+`harness-start` runs `doctor` before opening a task. When a task's base isn't merged into the default branch, `worktree new` warns, and the skill asks whether to start from the default branch instead, include the base's changes, or stack the pull request.
+
 ### Upgrading deliberately
 
-Review the change in the shared repository and choose a revision. From each project root run `python3 /path/to/reviewed/agent-harness/engine/harness.py upgrade`. This refreshes only the vendored engine and managed instruction block. Review the diff, rerun project checks, and commit. To roll back, revert that adoption commit. If you also need a pinned Copilot plugin, load it from a separate checkout at the same revision instead of your shared development checkout.
+Review the change in the shared repository and choose a revision. From each project root run `python3 /path/to/reviewed/agent-harness/engine/harness.py upgrade`. This refreshes only the vendored engine and managed instruction block. Do it on its own branch from the up-to-date default branch, not inside a task branch, so feature pull requests contain only feature changes. Review the diff, remove any `[legacy]` task records, rerun project checks, and merge it through a pull request. To roll back, revert that commit.
+
+The local marketplace loads the plugin directly from its checkout. Update that checkout, then run `/skills reload` or start a new session to pick up the changes. The engine already vendored into each project stays unchanged until you explicitly upgrade it.

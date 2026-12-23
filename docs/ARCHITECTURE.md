@@ -2,6 +2,7 @@
 
 | Entry point | Responsibility |
 | --- | --- |
+| `.github/plugin/marketplace.json` | A one-plugin catalog for persistent CLI installs. It points at this repository's root. |
 | `plugin.json`, `agents/`, `skills/` | Copilot CLI roles and procedures. No hooks, external services, or automatic remote actions. |
 | `engine/harness.py` | Stdlib-only CLI. It adopts a project, runs its checks, manages record state, and wraps Git worktrees. It has no Copilot dependency. |
 | `harness.json` | This repo's own verification config. Other projects define their own. |
@@ -9,8 +10,8 @@
 
 ## Task data and checks
 
-Each `tasks/<id>/` holds `task.json` for status and track, `BRIEF.md` for the acceptance contract, `HANDOFF.md` for review notes, and `evidence.json` for the engine's last task check result. The task branch is `harness/<id>` under the primary checkout's sibling `<repo>.worktrees/`. Tasks may be created from a selected Git commit. All records travel with the task branch.
+Each task record lives in the primary checkout at `.harness/tasks/<id>/`, which `.harness/.gitignore` keeps out of Git. It holds `task.json` (status, track, branch, optional PR base), `BRIEF.md` for the acceptance contract, `HANDOFF.md` for review notes, and `evidence.json` for the engine's last task check result. Every worktree of the repository reads the same records. The task branch follows `harness.json`'s `branch` pattern (default `iarekk/{id}`); its worktree is the primary checkout's sibling `<repo>.worktrees/<id>`. The engine finds the current task by matching the checked-out branch against the records.
 
-The state sequence is `planned`, `in-progress`, `in-review`, then `done`; work can return from review or done to `in-progress`. The engine requires passing evidence for the current snapshot before entry to `in-review` or `done`. It hashes tracked and non-ignored untracked project files (including executable bits and symlink targets; not the linked files themselves), excluding the active task directory. It compares inputs before and after the checks to catch changes made during verification. A Git commit of unchanged files does not invalidate evidence; a source edit or a changed check configuration does.
+The state sequence is `planned`, `in-progress`, `in-review`, `ready`, `in-pr`, then `merged`. Work returns to `in-progress` from review, ready, or an open PR, and any active task can be `abandoned`. The engine requires passing evidence for the current snapshot before entry to `in-review`, `ready`, or `in-pr`, and a clean working tree before `ready` or `in-pr`. It never talks to GitHub for transitions; the skills check PR state with `gh`. `init` and `doctor` use `gh`, when available, only to report whether the default branch is protected. It hashes tracked and non-ignored untracked project files (including executable bits and symlink targets; not the linked files themselves), excluding task records. It compares inputs before and after the checks to catch changes made during verification. A Git commit of unchanged files does not invalidate evidence; a source edit or a changed check configuration does.
 
-The fingerprint isn't a sandbox, an attestation, or a substitute for CI. It doesn't capture ignored files, service state, dependencies outside the working tree, or manual acceptance. Submodules aren't covered by task evidence. A reviewer still needs the actual diff and the agreed brief; a human still owns publishing and merge decisions.
+The fingerprint isn't a sandbox, an attestation, or a substitute for CI. It doesn't capture ignored files, service state, dependencies outside the working tree, or manual acceptance. Submodules aren't covered by task evidence. A reviewer still needs the actual diff and the agreed brief; a human still decides when to publish and merge.
