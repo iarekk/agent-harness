@@ -1,0 +1,7 @@
+{
+  "name": "agent-harness",
+  "version": "0.1.0",
+  "description": "Worktree-based planning, implementation, and independent review",
+  "agents": "agents/",
+  "skills": "skills/"
+}

@@ -1,0 +1,7 @@
+{
+  "schema": 1,
+  "profile": "python",
+  "checks": [
+    { "name": "test", "argv": ["python3", "-m", "unittest", "discover", "-s", "tests"] }
+  ]
+}
