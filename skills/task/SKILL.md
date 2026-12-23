@@ -7,7 +7,7 @@ You are the coordinator. Interpret the user's intent, run the engine yourself wi
 
 **Find the task.** The engine maps the current branch to its task, so `task show`, `task status <status>`, and `verify --task` need no id inside a task worktree. Elsewhere, use the task the conversation is about, or the only active one in `task list`. Ask only if it's still ambiguous.
 
-**Lifecycle:** `planned` → `in-progress` → `in-review` → `ready` → `in-pr` → `merged`, or `abandoned` from any active state. Records live in the primary checkout under `.harness/tasks/<id>/` and are never committed.
+**Lifecycle:** `planned` → `in-progress` → `in-review` → `ready` → `in-pr` → `merged`, or `abandoned` from any active state. `BRIEF.md` and `HANDOFF.md` are committed on the task branch under `.harness/tasks/<id>/` and are public: no secrets, local paths, or private data. Status and evidence stay local in the primary checkout under `.harness/state/<id>/`; `task show` prints both paths.
 
 | User says | Outcome | Gates you handle |
 | --- | --- | --- |
@@ -20,12 +20,12 @@ You are the coordinator. Interpret the user's intent, run the engine yourself wi
 | "address the feedback", "fix the PR comments" | back to `in-pr` with fixes pushed | Follow the `harness:pr` skill. |
 | "merge it", "complete the PR" | `merged` | Follow the `harness:pr` skill; squash only. |
 | "drop it", "abandon" | `abandoned` | Record the reason. Close an open PR only if asked. |
-| "clean up", "delete merged workspaces" | finished tasks removed | From the primary checkout run `worktree clean`: worktrees, local branches, and records of every `merged` or `abandoned` task. It skips worktrees with uncommitted changes. Then `git pull --ff-only` if the primary checkout is clean on the default branch. Offer to delete local branches whose upstream is gone (`git branch -vv`) and that have no task record; list them first. |
+| "clean up", "delete merged workspaces" | finished tasks removed | From the primary checkout run `worktree clean`: worktrees, local branches, and local state of every `merged` or `abandoned` task; committed briefs and handoffs stay. It skips worktrees with uncommitted changes. Then `git pull --ff-only` if the primary checkout is clean on the default branch. Offer to delete local branches whose upstream is gone (`git branch -vv`) and that have no task state; list them first. |
 
 A task is finished at `merged`. If the user says "done" before a PR exists, move to `ready` and mention that opening a PR is next. Move through intermediate statuses when needed; for example, "accept" from `in-progress` goes through verification and review. Stop and report if a check fails or a review has blocking findings. Never edit evidence or task status by hand.
 
 **Git policy (default; the user doesn't need to restate it):**
-- Commit only to the task's recorded branch. Commit locally without asking once the review has no blocking findings.
+- Commit only to the task's recorded branch. Commit locally without asking: the brief and handoff stub when the task starts, record-only updates to them, and the work once the review has no blocking findings.
 - Push and open or update the pull request when the user asks for a PR or for feedback to be addressed.
 - Merge only on request: squash, after required checks and approvals pass, without bypassing protection.
 - Never force-push or rewrite shared branches.

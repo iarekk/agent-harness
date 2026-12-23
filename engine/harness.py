@@ -14,11 +14,13 @@ import sys
 import tempfile
 
 
-VERSION = "0.4.0"
+VERSION = "0.5.0"
 SOURCE = Path(__file__).resolve()
 ENGINE = ".harness/harness.py"
 CONFIG = "harness.json"
 RECORDS = ".harness/tasks"
+STATE = ".harness/state"
+IGNORE = b"state/\n"
 DEFAULT_BRANCH = "iarekk/{id}"
 CURRENT = object()
 BEGIN = "<!-- agent-harness:begin -->"
@@ -27,13 +29,15 @@ GUIDANCE = """{begin}
 # Agent workflow
 
 - Read `docs/ARCHITECTURE.md` and the relevant `docs/adr/` entries first.
-- Task records (brief, handoff, evidence) live in the primary checkout under `.harness/tasks/<id>/`
-  and are never committed. Pull request descriptions carry what reviewers need.
+- Each task's `BRIEF.md` and `HANDOFF.md` are committed on its branch under `.harness/tasks/<id>/`.
+  They are public: no secrets, local paths, or private data. Status and evidence stay local in the
+  primary checkout under `.harness/state/<id>/`, which Git ignores.
 - Use one Git worktree per task. Run `python3 .harness/harness.py --help`.
 - Lifecycle: planned -> in-progress -> in-review -> ready -> in-pr -> merged, or abandoned.
 - Verify with the project's checks. A separate reviewer checks the diff against the brief.
 - Git policy (default; users need not restate it): commit task work only to the task's recorded
-  branch, locally and without asking once the independent review has no blocking findings. Push it and open or update its pull request when the user asks for a PR or for PR feedback
+  branch, locally and without asking: the brief when the task starts, the work once the independent
+  review has no blocking findings. Push it and open or update its pull request when the user asks for a PR or for PR feedback
   to be addressed. Merge only when the user asks: squash merge after required checks and approvals
   pass, never bypassing branch protection. Never force-push or rewrite shared branches.
 {end}""".format(begin=BEGIN, end=END)
@@ -182,7 +186,7 @@ def init(root, args):
         write_json(config, {"schema": 1, "profile": profile, "checks": entries})
     if not engine.exists():
         write(engine, SOURCE.read_bytes())
-    write(project_path(root, ".harness/.gitignore"), b"tasks/\n")
+    write(project_path(root, ".harness/.gitignore"), IGNORE)
     if not agents.exists() or BEGIN not in agents.read_bytes().decode("utf-8"):
         write(agents, guide.encode())
     for path, content in starters:
@@ -202,9 +206,24 @@ def upgrade(root, _args):
     if SOURCE == engine:
         raise HarnessError("Run upgrade with engine/harness.py from a reviewed harness checkout")
     guide = managed_agents(agents)
+    local = local_records(root)
+    active = [ident for ident, status in local if status in ACTIVE]
+    if active:
+        raise HarnessError(f"Finish or abandon active tasks before upgrading: {', '.join(active)}")
+    state = project_path(primary_checkout(root), STATE)
+    clashes = [ident for ident, _ in local if (state / ident).exists()]
+    if clashes:
+        raise HarnessError(f"Task state already exists for {', '.join(clashes)} under {state}")
     write(engine, SOURCE.read_bytes())
-    write(project_path(root, ".harness/.gitignore"), b"tasks/\n")
+    write(project_path(root, ".harness/.gitignore"), IGNORE)
     write(agents, guide.encode())
+    records = project_path(primary_checkout(root), RECORDS)
+    for ident, _ in local:
+        state.mkdir(parents=True, exist_ok=True)
+        (records / ident).rename(state / ident)
+        print(f"Moved local task record {ident} to {STATE}/{ident}")
+    if local and not any(records.iterdir()):
+        records.rmdir()
     print(f"Vendored harness {VERSION}; review the Git diff before committing.")
     legacy = legacy_records(root)
     if legacy:
@@ -217,8 +236,47 @@ def primary_checkout(root):
     return Path(os.fsdecode(first[len(b"worktree "):]))
 
 
+def local_records(root):
+    """(id, status) of engine 0.4.0 records: untracked task.json under .harness/tasks/ in the primary checkout."""
+    primary = primary_checkout(root)
+    folder = project_path(primary, RECORDS)
+    if not folder.is_dir():
+        return []
+    tracked = {os.fsdecode(name) for name in git(primary, "ls-files", "-z", "--", RECORDS).split(b"\0") if name}
+    found = []
+    for path in sorted(folder.glob("*/task.json")):
+        if f"{RECORDS}/{path.parent.name}/task.json" in tracked or path.parent.is_symlink():
+            continue
+        try:
+            status = read_json(path).get("status")
+        except HarnessError:
+            status = None
+        found.append((path.parent.name, status))
+    return found
+
+
+ACTIVE = ("in-progress", "in-review", "ready", "in-pr")
+
+
 def task_dir(root, ident):
-    return project_path(primary_checkout(root), f"{RECORDS}/{ident}")
+    """Local, ignored machine state shared by every worktree: task.json and evidence.json."""
+    return project_path(primary_checkout(root), f"{STATE}/{ident}")
+
+
+def documents_dir(root, ident):
+    """Committed documents on the task branch: BRIEF.md and HANDOFF.md."""
+    return project_path(root, f"{RECORDS}/{ident}")
+
+
+def branch_worktree(root, branch):
+    """The checkout that has the branch checked out, if any."""
+    path = None
+    for line in git(root, "worktree", "list", "--porcelain", "-z").split(b"\0"):
+        if line.startswith(b"worktree "):
+            path = Path(os.fsdecode(line[len(b"worktree "):]))
+        elif line == b"branch refs/heads/" + branch.encode():
+            return path
+    return None
 
 
 def current_branch(root):
@@ -238,7 +296,7 @@ def read_task(root, ident):
 
 
 def all_tasks(root):
-    for entry in sorted(project_path(primary_checkout(root), RECORDS).glob("*/task.json")):
+    for entry in sorted(project_path(primary_checkout(root), STATE).glob("*/task.json")):
         if SLUG.fullmatch(entry.parent.name):
             yield read_task(root, entry.parent.name)
 
@@ -251,16 +309,21 @@ def task_new(root, args):
     branch = current_branch(root)
     if any(task["branch"] == branch for task in all_tasks(root)):
         raise HarnessError(f"Another task already uses {branch}")
-    folder = task_dir(root, args.id)
+    documents, folder = documents_dir(root, args.id), task_dir(root, args.id)
+    if documents.exists():
+        raise HarnessError(f"{RECORDS}/{args.id} already exists on this branch; task ids are permanent, choose another")
+    if folder.exists():
+        raise HarnessError(f"Task {args.id} already has local state in {folder}")
     folder.mkdir(parents=True)
     record = {"id": args.id, "title": args.title, "track": args.track, "status": "planned", "branch": branch}
     if args.base:
         record["base"] = args.base
     write_json(folder / "task.json", record)
     design = "\n## Design and rollout\n\nOutline decisions, trade-offs, and migration if relevant.\n" if args.track == "feature" else ""
-    write(folder / "BRIEF.md", ("# Brief\n\n## Goal and scope\n\n## Acceptance criteria\n" + design).encode())
-    write(folder / "HANDOFF.md", b"# Handoff\n\n## Changes and evidence\n\n## Review and disposition\n")
-    print(folder)
+    documents.mkdir(parents=True)
+    write(documents / "BRIEF.md", ("# Brief\n\n## Goal and scope\n\n## Acceptance criteria\n" + design).encode())
+    write(documents / "HANDOFF.md", b"# Handoff\n\n## Changes and evidence\n\n## Review and disposition\n")
+    print(documents)
 
 
 def current_task(root):
@@ -272,7 +335,12 @@ def current_task(root):
 
 
 def task_show(root, args):
-    print(json.dumps(read_task(root, args.id or current_task(root)), indent=2))
+    ident = args.id or current_task(root)
+    task = read_task(root, ident)
+    tree = branch_worktree(root, task["branch"])
+    task["documents"] = str(documents_dir(tree, ident)) if tree else f"{RECORDS}/{ident} on {task['branch']}"
+    task["state"] = str(task_dir(root, ident))
+    print(json.dumps(task, indent=2))
 
 
 def task_list(root, _args):
@@ -287,11 +355,13 @@ def require_task_branch(root, ident):
 
 
 def fingerprint(root, ident):
-    ignored = f"{RECORDS}/".encode()
+    """Hash project inputs, skipping only this task's documents and the local state folder."""
+    documents = re.compile(re.escape(f"{RECORDS}/{ident}/").encode() + rb"[^/]+\.md")
+    state = f"{STATE}/".encode()
     paths = git(root, "ls-files", "-z", "--cached", "--others", "--exclude-standard")
     digest = hashlib.sha256()
     for name in sorted(set(paths.split(b"\0")) - {b""}):
-        if name.startswith(ignored):
+        if name.startswith(state) or documents.fullmatch(name):
             continue
         path = root / os.fsdecode(name)
         # A tracked directory can be replaced locally by a symlink.
@@ -440,9 +510,8 @@ def worktree_remove(root, args):
     if not path.is_dir() or os.fsdecode(git(path, "rev-parse", "--show-toplevel").rstrip(b"\n")) != str(path):
         raise HarnessError(f"No task worktree at {path}")
     branch = current_branch(path)
-    record = task_dir(root, args.id)
     status = None
-    if (record / "task.json").exists():
+    if (task_dir(root, args.id) / "task.json").exists():
         require_task_branch(path, args.id)
         status = read_task(root, args.id)["status"]
     git(root, "worktree", "remove", str(path))
@@ -450,27 +519,27 @@ def worktree_remove(root, args):
     if status in FINISHED:
         retire(root, args.id, branch, args.keep_record, args.keep_branch)
     else:
-        print(f"Kept branch {branch} and any task record")
+        print(f"Kept branch {branch} and any task state")
 
 
 FINISHED = ("merged", "abandoned")
 
 
 def retire(root, ident, branch, keep_record=False, keep_branch=False):
-    """Delete a finished task's local branch and record, which its pull request supersedes."""
+    """Delete a finished task's local branch and state; its committed documents stay in Git."""
     if branch and not keep_branch and run_quiet(root, "git", "rev-parse", "--verify", "--quiet",
                                                 f"refs/heads/{branch}") is not None:
         git(root, "branch", "-D", "--", branch)
         print(f"Deleted local branch {branch}")
     if not keep_record and task_dir(root, ident).exists():
         shutil.rmtree(task_dir(root, ident))
-        print(f"Deleted task record {ident}")
+        print(f"Deleted task state {ident}")
 
 
 def worktree_clean(root, args):
-    """Remove worktrees, local branches, and records of every merged or abandoned task."""
+    """Remove worktrees, local branches, and state of every merged or abandoned task."""
     run_quiet(root, "git", "fetch", "--prune", "--quiet", "origin")
-    folder = project_path(root, RECORDS)
+    folder = project_path(primary_checkout(root), STATE)
     finished = [path.parent.name for path in sorted(folder.glob("*/task.json"))
                 if json.loads(path.read_text(encoding="utf-8")).get("status") in FINISHED] if folder.is_dir() else []
     if not finished:
@@ -566,9 +635,13 @@ def doctor(root, _args):
         except (HarnessError, UnicodeError) as error:
             report("agents", "AGENTS.md managed block", str(error), ok=False)
         ignore = project_path(root, ".harness/.gitignore")
-        ignored = ignore.is_file() and "tasks/" in ignore.read_text().split()
-        report("records", ".harness/.gitignore", "ignores tasks/" if ignored
+        ignored = ignore.is_file() and "state/" in ignore.read_text().split()
+        report("records", ".harness/.gitignore", "ignores state/" if ignored
                else "missing; upgrade adds it" if outdated else "missing; run init", ok=ignored or outdated)
+        tracked = [os.fsdecode(name) for name in git(root, "ls-files", "-z", "--", ".harness").split(b"\0")
+                   if name and os.fsdecode(name).rsplit("/", 1)[-1] in ("task.json", "evidence.json")]
+        report("records", "tracked task state", "none" if not tracked else
+               f"{', '.join(tracked)}; remove with git rm --cached", ok=not tracked)
         for name in STARTERS:
             present = project_path(root, name).is_file()
             report("docs", name, "present" if present else "missing; run init", ok=present)
@@ -700,7 +773,7 @@ def parser():
     new.add_argument("--track", choices=("small", "feature"), default="small")
     new.add_argument("--base", help="branch the pull request targets (default: the repository default)")
     command(tasks, "list", task_list, "list task records")
-    command(tasks, "show", task_show, "show task metadata (default: the current task branch)").add_argument(
+    command(tasks, "show", task_show, "show task metadata and paths (default: the current task branch)").add_argument(
         "id", type=slug, nargs="?")
     status = command(tasks, "status", task_status, "move a task to its next status: [id] status")
     status.add_argument("id", metavar="[id]")
@@ -712,9 +785,9 @@ def parser():
     tree.add_argument("--branch", help=f"branch name (default: harness.json branch pattern, else {DEFAULT_BRANCH})")
     command(trees, "list", worktree_list, "list Git worktrees")
     remove = command(trees, "remove", worktree_remove, "remove a clean task worktree", ident=True)
-    clean = command(trees, "clean", worktree_clean, "remove worktrees, branches, and records of all finished tasks")
+    clean = command(trees, "clean", worktree_clean, "remove worktrees, branches, and state of all finished tasks")
     for sub in (remove, clean):
-        sub.add_argument("--keep-record", action="store_true", help="keep finished tasks' records")
+        sub.add_argument("--keep-record", action="store_true", help="keep finished tasks' local state")
         sub.add_argument("--keep-branch", action="store_true", help="keep finished tasks' local branches")
 
     feedback = commands.add_parser("feedback", help="record reusable workflow improvements").add_subparsers(required=True)

@@ -1,5 +1,7 @@
 # 0004: Follow the task through its pull request
 
+**Status:** Amended by [0005](0005-commit-task-documents-keep-state-local.md): `BRIEF.md` and `HANDOFF.md` are committed on the task branch; task status and evidence move to `.harness/state/<id>/` and stay local. Record-only commits on the task branch are pre-authorized.
+
 **Decision:** A task ends when its pull request is merged, not when the code is written. The lifecycle is `planned`, `in-progress`, `in-review`, `ready`, `in-pr`, `merged`, with `abandoned` for dropped work. PR feedback sends a task back to `in-progress`. Small fixes need passing checks; behavior, API, or scope changes need another independent review.
 
 Task records live in the primary checkout under `.harness/tasks/<id>/` and are not committed. A record committed on the task branch would reach the default branch through the merge and keep showing `in-pr` forever, because `merged` can only be recorded after the merge. The pull request carries what reviewers need; the forge holds the durable history.
