@@ -20,7 +20,7 @@ python3 .harness/harness.py verify
 copilot
 ```
 
-Replace `elixir` with `dotnet`, `haskell` (Cabal), `python`, or `generic`. Omit `--profile` to detect a single stack at the repo root. Review `harness.json` before running checks and commit the adoption files before branching for a task. In Copilot, ask: **"Use `harness-workflow` to take this task from a brief to a pull request."** Agents commit only to the task branch, push or open a PR when you ask, and squash-merge only on request.
+Replace `elixir` with `dotnet`, `haskell` (Cabal), `python`, or `generic`. Omit `--profile` to detect a single stack at the repo root. Review `harness.json` before running checks and commit the adoption files before branching for a task. In Copilot, ask: **"Use `harness-workflow` to take this task from a brief to a pull request."** Agents commit only to the task branch (locally, once review is clean), push or open a PR when you ask, and squash-merge only on request.
 
 ## What goes in each repository?
 

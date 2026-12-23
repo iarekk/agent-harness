@@ -41,6 +41,7 @@ Agents may push task branches and, on request, squash-merge pull requests, so th
 
 - `[push]`: origin is reachable without prompting and you have write access. A locked SSH key fails here; unlock it with `ssh-add`.
 - `[identity]`: `user.email` is set. It warns when the address isn't a GitHub no-reply one, because GitHub rejects pushes that expose a private email (GH007) when email privacy is on.
+- `[merge]`: warns unless squash commits use the PR title and description (`PR_TITLE`/`PR_BODY` in the repository's merge settings), so merge commits keep each change's decisions.
 - `[ci]`: warns when the default branch has no required status checks, so "green" would mean local checks only.
 - `[legacy]`: task records committed by engine 0.1.0 under `tasks/<id>/`. Remove them in the upgrade pull request.
 

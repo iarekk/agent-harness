@@ -1,5 +1,6 @@
 import json
 import os
+import re
 from pathlib import Path
 import subprocess
 import sys
@@ -8,6 +9,7 @@ import unittest
 
 
 SOURCE = Path(__file__).resolve().parents[1] / "engine" / "harness.py"
+VERSION = re.search(r'^VERSION = "([^"]+)"$', SOURCE.read_text(), re.MULTILINE).group(1)
 
 
 class HarnessTest(unittest.TestCase):
@@ -68,7 +70,7 @@ class HarnessTest(unittest.TestCase):
         self.assertEqual(agents.read_bytes(), instructions)
         self.assertEqual(config.read_bytes(), modified)
         newer = self.repo.parent / "new-harness.py"
-        newer.write_bytes(SOURCE.read_bytes().replace(b'VERSION = "0.2.0"', b'VERSION = "9.0.0"'))
+        newer.write_bytes(SOURCE.read_bytes().replace(f'VERSION = "{VERSION}"'.encode(), b'VERSION = "9.0.0"'))
         self.cli("upgrade", source=newer)
         self.assertEqual(engine.read_bytes(), newer.read_bytes())
         self.assertEqual(agents.read_bytes(), instructions)
@@ -82,12 +84,12 @@ class HarnessTest(unittest.TestCase):
         self.git("commit", "-m", "Adopt harness")
         self.cli("doctor")
         newer = self.repo.parent / "new-harness.py"
-        newer.write_bytes(SOURCE.read_bytes().replace(b'VERSION = "0.2.0"', b'VERSION = "9.0.0"')
+        newer.write_bytes(SOURCE.read_bytes().replace(f'VERSION = "{VERSION}"'.encode(), b'VERSION = "9.0.0"')
                           .replace(b"Never force-push", b"Still never force-push"))
         self.cli("init", source=newer)
         self.assertEqual("", self.git("status", "--porcelain"))
         report = self.cli("doctor", source=newer)
-        self.assertIn("0.2.0, outdated", report)
+        self.assertIn(f"{VERSION}, outdated", report)
         self.assertIn("managed block: outdated", report)
         (self.repo / "docs/adr/README.md").unlink()
         self.assertIn("docs/adr/README.md: missing", self.cli("doctor", code=1))
@@ -198,6 +200,13 @@ class HarnessTest(unittest.TestCase):
         orphan = Path(self.cli("worktree", "new", "orphan").strip())
         self.cli("worktree", "remove", "orphan")
         self.assertFalse(orphan.exists())
+        for ident, flags in (("dropped", ()), ("kept", ("--keep-record",))):
+            tree = Path(self.cli("worktree", "new", ident).strip())
+            self.cli("task", "new", ident, "--title", "Drop it", cwd=tree)
+            self.cli("task", "status", "abandoned", cwd=tree)
+            self.cli("worktree", "remove", ident, *flags)
+        self.assertFalse((self.repo / ".harness/tasks/dropped").exists())
+        self.assertIn("abandoned", self.cli("task", "show", "kept"))
 
     @unittest.skipUnless(os.name == "posix", "requires POSIX executable bits")
     def test_mode_change_invalidates_evidence(self):
