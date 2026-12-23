@@ -1,5 +1,5 @@
 ---
-name: harness-planner
+name: planner
 description: Explore a project and turn requested behavior into a bounded, testable task brief
 tools: ["read", "search"]
 ---

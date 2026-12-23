@@ -1,5 +1,5 @@
 ---
-name: harness-pr
+name: pr
 description: Open, update, and merge the pull request for a ready harness task, then clean up. Use when the user says "open a PR", "ship it", "merge when green", "address the PR feedback", "fix the review comments", or "merge it".
 ---
 
@@ -7,7 +7,7 @@ You are the coordinator. Run `git`, `gh`, and the harness engine yourself. Work 
 
 ## Open the pull request
 
-1. The task must be `ready`: checks passed, review accepted, work committed. Otherwise get it there with the `harness-task` skill first.
+1. The task must be `ready`: checks passed, review accepted, work committed. Otherwise get it there with the `harness:task` skill first.
 2. Push the recorded branch with `git push -u origin <branch>`. If authentication fails, ask the user to unlock their key (e.g. `!ssh-add`); never change remotes or credentials.
 3. Draft the title and body for human reviewers. The description is the lasting record: task records are deleted after merge, and the squash commit takes the PR description as its message. Use these sections:
    - **Why**: the problem or goal.
@@ -15,7 +15,7 @@ You are the coordinator. Run `git`, `gh`, and the harness engine yourself. Work 
    - **Decisions**: for each approved decision in `BRIEF.md` "Design and rollout", plus any changed later and noted in `HANDOFF.md`: what was chosen, why, and the main alternatives rejected. Keep the approved meaning; don't add decisions that nobody made. Omit the section only when there were none.
    - **Verification**: brief results.
    Leave out harness internals, task ids, local paths, statuses, agent workflow, and follow-up suggestions.
-4. For feature tasks, or any task with recorded decisions, have `harness-reviewer` check the draft against `BRIEF.md`, `HANDOFF.md`, and the diff. Fix every accuracy finding before publishing.
+4. For feature tasks, or any task with recorded decisions, have `harness:reviewer` check the draft against `BRIEF.md`, `HANDOFF.md`, and the diff. Fix every accuracy finding before publishing.
 5. Run `gh pr create --head <branch> --base <base> --title <title> --body-file <draft>`. Use the task's `base` if it has one, or the repository default branch otherwise.
 6. Run `task status in-pr` and record the PR URL in `HANDOFF.md`.
 
@@ -23,8 +23,8 @@ You are the coordinator. Run `git`, `gh`, and the harness engine yourself. Work 
 
 1. Collect everything that's open: failing checks (`gh pr checks`), reviews and comments from bots and people (`gh pr view --comments`), and unresolved review threads (`gh api graphql`, `reviewThreads` with `isResolved`).
 2. Triage each item as fix, question, or decline. Ask the user before declining a human reviewer's request or going beyond the approved brief.
-3. Run `task status in-progress`. Make the fixes, using `harness-implementer` for anything non-trivial, then run `verify --task`.
-4. For small, local fixes, passing checks are enough: move to `in-review` and note in `HANDOFF.md` that no independent review was needed. Changes to behavior, API, or scope need an independent review first (`harness-review`).
+3. Run `task status in-progress`. Make the fixes, using `harness:implementer` for anything non-trivial, then run `verify --task`.
+4. For small, local fixes, passing checks are enough: move to `in-review` and note in `HANDOFF.md` that no independent review was needed. Changes to behavior, API, or scope need an independent review first (the `harness:review` skill).
 5. Commit the fixes, run `task status ready`, push without force, then `task status in-pr`.
 6. If a fix changes behavior, a decision, or scope, record the new decision and its reason in `BRIEF.md`, then update the PR description with `gh pr edit --body-file`.
 7. Reply to each thread you handled with what changed and the commit. Resolve bot threads you fixed; leave human threads for their author to resolve.
@@ -41,7 +41,7 @@ Merge only when the user asks. "Merge it", "merge when green", and "ship it" all
    - **No checks at all:** say that "green" rests on local `verify` only, rerun `verify --task` on the PR head, then merge.
    Never use `--admin`, `--merge`, or `--rebase`, and never bypass branch protection. Report a failing check instead of merging.
 4. Confirm the PR state is `MERGED` and run `task status merged`.
-5. Suggest an ADR (`harness-adr`) for a decision that constrains future work, such as an API shape, a policy, or a dependency, and `harness-feedback` for repeated workflow friction. Ask before writing either; if the user wants one, write it before cleanup, because cleanup deletes the record.
+5. Suggest an ADR (the `harness:adr` skill) for a decision that constrains future work, such as an API shape, a policy, or a dependency, and the `harness:feedback` skill for repeated workflow friction. Ask before writing either; if the user wants one, write it before cleanup, because cleanup deletes the record.
 6. Clean up from the primary checkout: `worktree remove <id>` removes the worktree, the local branch, and the task record, because the PR now holds what matters. If the primary checkout is clean and on the default branch, `git pull --ff-only`. Do this without asking after a "ship it"; otherwise offer it. `--keep-record` or `--keep-branch` keep those parts. The remote branch goes with the merge when the repository deletes branches on merge; otherwise delete it with `git push origin --delete <branch>`.
 
 If the PR was merged or closed outside this session, record `merged` or `abandoned` to match. Close a PR only when the user asks.

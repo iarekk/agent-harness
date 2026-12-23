@@ -1,5 +1,5 @@
 ---
-name: harness-reviewer
+name: reviewer
 description: Independently assess a proposed change against its approved acceptance criteria
 tools: ["read", "search"]
 ---

@@ -1,5 +1,5 @@
 {
-  "name": "agent-harness",
+  "name": "harness",
   "version": "0.4.0",
   "description": "Worktree-based planning, implementation, and independent review",
   "agents": "agents/",

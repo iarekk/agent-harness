@@ -1,5 +1,5 @@
 ---
-name: harness-gardening
+name: gardening
 description: Improve the harness from recurring failures and stale project guidance.
 ---
 

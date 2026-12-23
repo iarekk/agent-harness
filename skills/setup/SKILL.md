@@ -1,11 +1,11 @@
 ---
-name: harness-setup
+name: setup
 description: Set up, check, or upgrade the harness in a Git project. Use for "set up the harness", "check the harness setup", "is the harness OK", or "upgrade the harness". Safe to rerun; it changes only what is missing or outdated.
 ---
 
 You are the coordinator. Run every command yourself. This skill is idempotent: on a correctly set up project it reports "nothing to do" and changes nothing.
 
-**1. Find the shared harness checkout.** It is the `agent-harness` plugin's marketplace source (`copilot plugin marketplace list`); ask the user if you can't find it. Call its engine `SHARED`, i.e. `python3 <checkout>/engine/harness.py`.
+**1. Find the shared harness checkout.** It is the source of the `agent-harness` marketplace that provides the `harness` plugin (`copilot plugin marketplace list`); ask the user if you can't find it. Call its engine `SHARED`, i.e. `python3 <checkout>/engine/harness.py`.
 
 **2. Diagnose.** From the project's Git root, run `SHARED doctor`. It never writes. Each line is `[item] detail: state`; it exits 1 when something is missing or broken. "outdated" is advisory and doesn't fail. If `harness.json` is valid, also run `python3 .harness/harness.py verify` for a baseline; it records no task evidence.
 
