@@ -537,9 +537,9 @@ def doctor(root, _args):
         failed |= not ok
         print(f"[{item}] {detail}: {state}")
 
-    engine = project_path(root, ENGINE)
     outdated = False
-    if SOURCE == root / "engine/harness.py":
+    engine = None if SOURCE == root / "engine/harness.py" else project_path(root, ENGINE)
+    if engine is None:
         report("engine", "engine/harness.py", f"source {VERSION}")
     elif not engine.is_file():
         report("engine", ENGINE, "missing; run init", ok=False)
