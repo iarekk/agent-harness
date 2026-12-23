@@ -123,6 +123,15 @@ class HarnessTest(unittest.TestCase):
         self.assertIn("symlink", self.cli("init", code=2))
         self.assertFalse((external / "harness.py").exists())
 
+    @unittest.skipUnless(os.name == "posix", "requires symlinks")
+    def test_source_repository_runs_through_a_runner_symlink(self):
+        (self.repo / "engine").mkdir()
+        (self.repo / "engine/harness.py").write_bytes(SOURCE.read_bytes())
+        (self.repo / ".harness").mkdir()
+        (self.repo / ".harness/harness.py").symlink_to("../engine/harness.py")
+        self.configure(self.repo, {"name": "check", "argv": [sys.executable, "-c", "pass"]})
+        self.assertIn("source", self.cli("doctor", source=self.repo / ".harness/harness.py"))
+
     def test_lifecycle_gates_on_fresh_evidence_and_committed_work(self):
         tree = self.setup_task()
         records = self.repo / ".harness/tasks/sample-task"
