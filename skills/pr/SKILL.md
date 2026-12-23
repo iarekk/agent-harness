@@ -12,10 +12,10 @@ You are the coordinator. Run `git`, `gh`, and the harness engine yourself. Work 
 3. Draft the title and body for human reviewers. The squash commit takes the PR description as its message, and that's what most readers see, so keep a full summary even though the brief and handoff are committed. You may link the committed brief by its repository-relative path (`.harness/tasks/<id>/BRIEF.md`). Use these sections:
    - **Why**: the problem or goal.
    - **What changes**: behavior and impact, not a file list.
-   - **Decisions**: for each approved decision in `BRIEF.md` "Design and rollout", plus any changed later and noted in `HANDOFF.md`: what was chosen, why, and the main alternatives rejected. Keep the approved meaning; don't add decisions that nobody made. Omit the section only when there were none.
+   - **Decisions**: for each approved decision in `BRIEF.md` "Design and rollout", plus any changed later and noted in `HANDOFF.md`: what was chosen, why, and the main alternatives rejected. Keep the approved meaning; don't add decisions that nobody made. If `BRIEF.md` "Risk and approvals" records approvals, list each one here: the category, who approved it, and the note. Omit the section only when there were no decisions and no approvals.
    - **Verification**: brief results.
    Leave out harness internals, local paths, statuses, agent workflow, and follow-up suggestions.
-4. For feature tasks, or any task with recorded decisions, have `harness:reviewer` check the draft against `BRIEF.md`, `HANDOFF.md`, and the diff. Fix every accuracy finding before publishing.
+4. For feature tasks, or any task with recorded decisions or approvals, have `harness:reviewer` check the draft against `BRIEF.md`, `HANDOFF.md`, and the diff. Fix every accuracy finding before publishing.
 5. Run `gh pr create --head <branch> --base <base> --title <title> --body-file <draft>`. Use the task's `base` if it has one, or the repository default branch otherwise.
 6. Run `task status in-pr`, record the PR URL in `HANDOFF.md`, then commit and push that record-only change right away (it doesn't make the evidence stale).
 

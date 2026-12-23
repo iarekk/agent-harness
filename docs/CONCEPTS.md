@@ -13,7 +13,7 @@ An **agent** reads, proposes, or edits. A **harness** gives it a place to work, 
 Start `copilot` in the project's primary checkout. The default agent is the coordinator: it runs the harness commands, and you make the decisions.
 
 1. Select `harness:planner` with `/agent` and describe the feature. Settle any open decisions it raises, then switch back to the default agent.
-2. Run `/harness:start <id> --track feature` (or `small`). The coordinator creates the worktree, writes and commits the approved brief, and moves the task to `in-progress`. Paste the `/cwd <path>` line it gives you.
+2. Run `/harness:start <id> --track feature` (or `small`). The coordinator creates the worktree, writes and commits the approved brief, asks you to agree to each high-risk category the brief flags (such as `auth` or `migrations`) and records your answer with `task approve`, and moves the task to `in-progress`. Paste the `/cwd <path>` line it gives you.
 3. Run `/harness` to implement, verify, and review. It delegates to the implementer and reviewer and stops for your decisions.
 4. A clean review ends with a local commit on the task branch and the task at `ready`; nothing is pushed until you ask for a PR. Steer it in plain words: "ready for review", "send it back", "accept it", "open a PR", "address the feedback", or "merge it". The `harness:task` and `harness:pr` skills map these to status changes and run any missing verification or review first.
 
@@ -29,6 +29,9 @@ cd "$tree"
 documents=$(python3 .harness/harness.py task new greeting --title "Handle blank names")
 # Fill in "$documents/BRIEF.md", then commit the brief and handoff stub.
 git add "$documents" && git commit -m "Brief: handle blank names"
+# Only if the brief flags a high-risk category and you agree to it:
+# python3 .harness/harness.py task approve migrations --by "<your name>" --note "<your words>"
+# git commit -m "Approve migrations" "$documents/BRIEF.md"
 python3 .harness/harness.py task status in-progress
 # Implement and test in this checkout, then:
 python3 .harness/harness.py verify --task

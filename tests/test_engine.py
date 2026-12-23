@@ -1,3 +1,4 @@
+import datetime
 import json
 import os
 import re
@@ -330,6 +331,137 @@ class HarnessTest(unittest.TestCase):
         self.git("add", ".")
         self.git("commit", "-m", "Adopt harness")
         self.assertIn("[records] tracked task state: .harness/tasks/x/task.json", self.cli("doctor", code=1))
+
+    def reach_ready(self, tree, code=0):
+        self.cli("verify", "--task", cwd=tree)
+        self.cli("task", "status", "in-review", cwd=tree)
+        return self.cli("task", "status", "ready", cwd=tree, code=code)
+
+    def test_configured_risky_paths_need_a_committed_approval(self):
+        tree = self.setup_task(approvals={"migrations": ["db/*"], "secrets": [".harness/*"]})
+        brief = tree / ".harness/tasks/sample-task/BRIEF.md"
+        self.assertIn("## Risk and approvals\n\nNone.\n", brief.read_text())
+        (tree / "notes.txt").write_text("unrelated")
+        self.git("add", ".", cwd=tree)
+        self.git("commit", "-m", "Unrelated change", cwd=tree)
+        self.reach_ready(tree)
+        self.cli("task", "status", "in-progress", cwd=tree)
+        (tree / "db/nested").mkdir(parents=True)
+        (tree / "db/001.sql").write_text("create table t;")
+        (tree / "db/nested/002.sql").write_text("drop table t;")
+        self.git("add", ".", cwd=tree)
+        self.git("commit", "-m", "Add migration", cwd=tree)
+        refused = self.reach_ready(tree, code=2)
+        self.assertIn("migrations (db/001.sql, db/nested/002.sql)", refused)
+        self.assertNotIn("secrets", refused)
+        text = brief.read_text()
+        outside = "- Approved: migrations by Jane on 2026-01-01"
+        brief.write_text(text.replace("## Acceptance criteria\n", f"## Acceptance criteria\n\n{outside}\n")
+                         + f"\n## Notes\n\n{outside}\n")
+        self.git("commit", "-am", "Approval lines outside the section", cwd=tree)
+        self.assertIn("migrations (db/001.sql", self.cli("task", "status", "ready", cwd=tree, code=2))
+        self.assertIn("Unknown category unknown-thing; expected one of auth, payments",
+                      self.cli("task", "approve", "unknown-thing", "--by", "X", cwd=tree, code=2))
+        for by, note in (("Jane\nDoe", ""), ("Jane\u2028Doe", ""), ("Jane\x85Doe", ""), ("Jane", "yes\vgo"),
+                         ("Jane", "yes\fgo"), ("Jane", "yes\rgo")):
+            self.assertIn("single line", self.cli("task", "approve", "migrations", "--by", by, "--note", note,
+                                                  cwd=tree, code=2))
+        self.cli("task", "approve", "migrations", "--by", "Jane", cwd=tree)
+        today = datetime.date.today().isoformat()
+        self.assertIn(f"## Risk and approvals\n\n- Approved: migrations by Jane on {today}\n", brief.read_text())
+        self.assertNotIn("None.", brief.read_text())
+        self.assertIn("Commit the task work", self.cli("task", "status", "ready", cwd=tree, code=2))
+        self.git("commit", "-am", "Approve migrations", cwd=tree)
+        self.cli("task", "status", "ready", cwd=tree)
+        self.cli("task", "status", "in-pr", cwd=tree)
+
+    def test_branch_cannot_weaken_the_base_approvals_config(self):
+        tree = self.setup_task(approvals={"migrations": ["db/*"]})
+        check = {"name": "check", "argv": [sys.executable, "-c", "assert open('sample').read() == 'ready'"]}
+        self.configure(tree, check)
+        (tree / "db").mkdir()
+        (tree / "db/001.sql").write_text("create table t;")
+        self.git("add", ".", cwd=tree)
+        self.git("commit", "-m", "Drop the gate and add a migration", cwd=tree)
+        self.assertIn("migrations (db/001.sql)", self.reach_ready(tree, code=2))
+        self.cli("task", "status", "in-progress", cwd=tree)
+        self.configure(tree, check, approvals={"auth": ["lib/auth/*"]})
+        (tree / "lib/auth").mkdir(parents=True)
+        (tree / "lib/auth/login.py").write_text("")
+        self.git("add", ".", cwd=tree)
+        self.git("commit", "-m", "Add an auth rule on the branch", cwd=tree)
+        refused = self.reach_ready(tree, code=2)
+        self.assertIn("migrations (db/001.sql); auth (lib/auth/login.py)", refused)
+        for category in ("migrations", "auth"):
+            self.cli("task", "approve", category, "--by", "Jane", cwd=tree)
+        self.git("commit", "-am", "Approve", cwd=tree)
+        self.cli("task", "status", "ready", cwd=tree)
+
+    def test_invalid_base_approvals_config_adds_no_rules(self):
+        tree = self.setup_task(approvals={"migrations": "db/*"})
+        self.configure(tree, {"name": "check", "argv": [sys.executable, "-c", "pass"]})
+        (tree / "db").mkdir()
+        (tree / "db/001.sql").write_text("create table t;")
+        self.git("add", ".", cwd=tree)
+        self.git("commit", "-m", "Fix config and add a migration", cwd=tree)
+        self.reach_ready(tree)
+
+    def test_approve_creates_the_section_and_appends_after_earlier_approvals(self):
+        tree = self.setup_task()
+        brief = tree / ".harness/tasks/sample-task/BRIEF.md"
+        brief.write_text("# Brief\n\n## Goal and scope\n\nDo it.\n")
+        self.cli("task", "approve", "auth", "--by", "Jane", "--note", "\"yes, go ahead\"", cwd=tree)
+        self.cli("task", "approve", "payments", "--by", "Sam", "--task", "sample-task", cwd=tree)
+        today = datetime.date.today().isoformat()
+        self.assertEqual(brief.read_text(), "# Brief\n\n## Goal and scope\n\nDo it.\n\n## Risk and approvals\n\n"
+                         f"- Approved: auth by Jane on {today}: \"yes, go ahead\"\n"
+                         f"- Approved: payments by Sam on {today}\n")
+        self.assertIn("not a task branch", self.cli("task", "approve", "auth", "--by", "Jane", code=2))
+        brief.write_text("# Brief\n\n## Risk and approvals\n\nNone.\n\n## Design and rollout\n\nX\n")
+        self.cli("task", "approve", "secrets", "--by", "Jane", cwd=tree)
+        self.assertEqual(brief.read_text(), "# Brief\n\n## Risk and approvals\n\n"
+                         f"- Approved: secrets by Jane on {today}\n\n## Design and rollout\n\nX\n")
+        brief.write_text("# Brief\n\n## Risk and approvals\n\nNone.\nTouches auth.\n")
+        self.cli("task", "approve", "auth", "--by", "Jane", cwd=tree)
+        self.assertIn("None.\nTouches auth.\n\n- Approved: auth", brief.read_text())
+        brief.write_bytes("# Brief\r\n\r\n## Goal and scope\r\n\r\nDo\u2028it\x85now.\r\n\r\n## Risk and approvals\r\n\r\n"
+                          "None.\r\n".encode())
+        self.cli("task", "approve", "auth", "--by", "Jane", cwd=tree)
+        self.assertEqual(brief.read_bytes(), "# Brief\r\n\r\n## Goal and scope\r\n\r\nDo\u2028it\x85now.\r\n\r\n"
+                         f"## Risk and approvals\r\n\n- Approved: auth by Jane on {today}\n".encode())
+
+    def test_unresolvable_recorded_base_falls_back_to_the_default_branch(self):
+        self.cli("init", "--profile", "generic")
+        self.configure(self.repo, {"name": "check", "argv": [sys.executable, "-c", "pass"]},
+                       approvals={"migrations": ["db/*"]})
+        self.git("add", ".")
+        self.git("commit", "-m", "Adopt harness")
+        tree = Path(self.cli("worktree", "new", "based").strip())
+        documents = Path(self.cli("task", "new", "based", "--title", "Based", "--base", "gone", cwd=tree).strip())
+        self.git("add", str(documents), cwd=tree)
+        self.git("commit", "-m", "Brief", cwd=tree)
+        self.cli("task", "status", "in-progress", cwd=tree)
+        (tree / "db").mkdir()
+        (tree / "db/001.sql").write_text("create table t;")
+        self.git("add", ".", cwd=tree)
+        self.git("commit", "-m", "Add a migration", cwd=tree)
+        self.assertIn("Changes since refs/heads/main need a recorded approval in the committed brief: "
+                      "migrations (db/001.sql)", self.reach_ready(tree, code=2))
+        self.git("branch", "-m", "main", "trunk")
+        self.git("config", "init.defaultBranch", "trunk-missing")
+        self.assertIn("Cannot find the task's base or the default branch",
+                      self.cli("task", "status", "ready", cwd=tree, code=2))
+
+    def test_invalid_approvals_config_fails_verify_and_doctor(self):
+        self.cli("init", "--profile", "generic")
+        for approvals, message in (({"migrations": "db/*"}, "approvals migrations must be a list"),
+                                   ({"migrations": [3]}, "approvals migrations must be a list"),
+                                   ({"schema-change": ["db/*"]}, "unknown approvals category schema-change"),
+                                   (["db/*"], "approvals must map")):
+            self.configure(self.repo, {"name": "check", "argv": [sys.executable, "-c", "pass"]}, approvals=approvals)
+            self.assertIn(f"harness.json: {message}", self.cli("verify", code=2))
+            self.assertIn(f"[config] harness.json: invalid or missing (harness.json: {message}",
+                          self.cli("doctor", code=1))
 
     @unittest.skipUnless(os.name == "posix", "requires POSIX executable bits")
     def test_mode_change_invalidates_evidence(self):

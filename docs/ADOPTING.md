@@ -31,6 +31,21 @@ Only add a version or automated acceptance check if the project needs it. If acc
 
 Fill `docs/ARCHITECTURE.md` with entry points, module boundaries, and local setup. Keep existing project instructions outside the block marked `agent-harness`. Commit the engine, config, and project guidance. Keep generated build products ignored, and make any services or data directories distinct per worktree. Only run checks from a checkout you trust.
 
+### Gate high-risk paths
+
+High-risk categories are `auth` (authentication and authorization), `payments`, `data-deletion`, `secrets`, `migrations`, `production-config`, and `major-version`. Every brief has a `## Risk and approvals` section. The planner flags the categories a task touches, the `harness:start` skill asks you to agree to each one and records it with `task approve <category> --by "<name>" --note "<your words>"`, and the reviewer blocks unapproved high-risk changes. To add an engine backstop, map categories to path globs:
+
+```json
+"approvals": {
+  "migrations": ["db/migrations/*", "priv/repo/migrations/*"],
+  "auth": ["lib/my_app/accounts/*"]
+}
+```
+
+Globs use Python's `fnmatchcase` against repository-relative paths, so matching is case-sensitive and `*` also matches `/`: `db/*` covers `db/a/b.sql`. `ready` and `in-pr` then fail, naming the category and paths, until the task's committed `BRIEF.md` has an approval line for every category whose globs match a file the task changed since it left its base. Task documents under `.harness/tasks/` never match. The gate applies the union of the rules in the task's base (at the merge-base) and on the branch, so a branch can add rules but removing or narrowing them takes effect only after the change merges; an `approvals` config that is missing or invalid at the base adds nothing. The base is the task's recorded `base`, else `origin/HEAD`, else the local `init.defaultBranch`, `main`, or `master`; a recorded base that doesn't resolve falls back to the others. If none resolves, the gate refuses when the branch's `harness.json` has `approvals`, and there is no gate when it has none, even if the base had rules, so keep `origin/HEAD` set (`git remote set-head origin --auto`) or the default branch present locally. `verify` and `doctor` reject an unknown category or anything but a list of glob strings. Categories without globs rely on the planner and reviewer.
+
+The approval line is the session's statement of what you agreed to, not proof of who approved: the agent writes the name it was given, and anyone with write access to the branch can edit the brief. For real assurance, protect the same paths on the server with CODEOWNERS or rulesets that require a review from the right people.
+
 ### Protect the default branch
 
 Agents may push task branches and, on request, squash-merge pull requests, so the default branch needs server-side protection. `init` warns and `doctor` fails when a GitHub default branch is unprotected. Add a ruleset that requires a pull request, allows only squash merges, blocks force pushes and deletion, and has no bypass actors. Private repositories need a paid GitHub plan for protection; there, `doctor` reports the check as skipped, and you rely on the agents' policy alone.
