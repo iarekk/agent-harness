@@ -15,7 +15,7 @@ Start `copilot` in the project's primary checkout. The default agent is the coor
 1. Select `harness-planner` with `/agent` and describe the feature. Settle any open decisions it raises, then switch back to the default agent.
 2. Run `/agent-harness:harness-start <id> --track feature` (or `small`). The coordinator creates the worktree, writes the approved brief, and moves the task to `in-progress`. Paste the `/cwd <path>` line it gives you.
 3. Run `/agent-harness:harness-workflow` to implement, verify, and review. It delegates to the implementer and reviewer and stops for your decisions.
-4. Steer it in plain words: "ready for review", "send it back", "accept it", "open a PR", "address the feedback", or "merge it". The `harness-task` and `harness-pr` skills map these to status changes and run any missing verification or review first.
+4. A clean review ends with a local commit on the task branch and the task at `ready`; nothing is pushed until you ask for a PR. Steer it in plain words: "ready for review", "send it back", "accept it", "open a PR", "address the feedback", or "merge it". The `harness-task` and `harness-pr` skills map these to status changes and run any missing verification or review first.
 
 To run a command yourself without leaving Copilot, start the prompt with `!`, e.g. `!python3 .harness/harness.py task list`.
 

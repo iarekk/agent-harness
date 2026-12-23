@@ -23,6 +23,7 @@ You are the coordinator. Run every command yourself. This skill is idempotent: o
 | Obsolete committed `tasks/<id>/` records (`[legacy]`) | Remove them with `git rm -r` as part of the upgrade. Their history stays in Git. |
 | Push origin unreachable or no write access | Ask the user to unlock their key (`!ssh-add`) or fix credentials; never change remotes or credentials yourself. |
 | `user.email` missing, or not a GitHub no-reply address | Explain that GitHub rejects pushes that expose a private email (GH007) when email privacy is on. With the user's approval, set the no-reply address (`<id>+<login>@users.noreply.github.com`, from `gh api user`) for this repo or globally. |
+| `[merge]` squash commit isn't PR title and description | Explain that merge commits then lose the PR's decisions. With the user's approval, run `gh api -X PATCH repos/<owner>/<repo> -f squash_merge_commit_title=PR_TITLE -f squash_merge_commit_message=PR_BODY`. |
 | `[ci]` no required status checks | Explain that "checks are green" then means local checks only. Offer to add a CI workflow running `python3 .harness/harness.py verify` and require it in the ruleset; do it only on request. |
 | Check tool missing | Report it; install only if the user asks. |
 | Default branch `NOT protected` | Explain the risk. With the user's approval, add a ruleset with `gh api`: require a pull request, squash merge only, block force pushes and deletion, no bypass actors. |

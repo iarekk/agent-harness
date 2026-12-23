@@ -13,7 +13,7 @@ You are the coordinator. Interpret the user's intent, run the engine yourself wi
 | --- | --- | --- |
 | "status", "where are we" | `task show` and a one-line summary of `HANDOFF.md` | — |
 | "start", "reopen", "needs changes", "send it back" | `in-progress` | Record the reason in `HANDOFF.md` when reopening. |
-| "ready for review", "review it" | `in-review`, then an independent review per `harness-review` | Run `verify --task` first if evidence is missing or stale. |
+| "ready for review", "review it" | `in-review`, an independent review per `harness-review`, then `ready` if it has no blocking findings | Run `verify --task` first if evidence is missing or stale. On a clean review, commit and mark `ready` without asking. |
 | "accept", "looks good", "mark it done" | `ready`: work committed on the task branch | Needs a review disposition with no open blocking findings in `HANDOFF.md`; run the review first if missing. Commit, then rerun `verify --task` if evidence is stale. |
 | "open a PR", "ship it" | `in-pr` | Follow `harness-pr`. |
 | "address the feedback", "fix the PR comments" | back to `in-pr` with fixes pushed | Follow `harness-pr`. |
@@ -23,7 +23,7 @@ You are the coordinator. Interpret the user's intent, run the engine yourself wi
 A task is finished at `merged`. If the user says "done" before a PR exists, move to `ready` and mention that opening a PR is next. Move through intermediate statuses when needed; for example, "accept" from `in-progress` goes through verification and review. Stop and report if a check fails or a review has blocking findings. Never edit evidence or task status by hand.
 
 **Git policy (default; the user doesn't need to restate it):**
-- Commit only to the task's recorded branch.
+- Commit only to the task's recorded branch. Commit locally without asking once the review has no blocking findings.
 - Push and open or update the pull request when the user asks for a PR or for feedback to be addressed.
 - Merge only on request: squash, after required checks and approvals pass, without bypassing protection.
 - Never force-push or rewrite shared branches.

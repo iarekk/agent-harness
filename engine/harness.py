@@ -14,7 +14,7 @@ import sys
 import tempfile
 
 
-VERSION = "0.2.0"
+VERSION = "0.3.0"
 SOURCE = Path(__file__).resolve()
 ENGINE = ".harness/harness.py"
 CONFIG = "harness.json"
@@ -33,7 +33,7 @@ GUIDANCE = """{begin}
 - Lifecycle: planned -> in-progress -> in-review -> ready -> in-pr -> merged, or abandoned.
 - Verify with the project's checks. A separate reviewer checks the diff against the brief.
 - Git policy (default; users need not restate it): commit task work only to the task's recorded
-  branch. Push it and open or update its pull request when the user asks for a PR or for PR feedback
+  branch, locally and without asking once the independent review has no blocking findings. Push it and open or update its pull request when the user asks for a PR or for PR feedback
   to be addressed. Merge only when the user asks: squash merge after required checks and approvals
   pass, never bypassing branch protection. Never force-push or rewrite shared branches.
 {end}""".format(begin=BEGIN, end=END)
@@ -440,10 +440,17 @@ def worktree_remove(root, args):
     if not path.is_dir() or os.fsdecode(git(path, "rev-parse", "--show-toplevel").rstrip(b"\n")) != str(path):
         raise HarnessError(f"No task worktree at {path}")
     branch = current_branch(path)
-    if (task_dir(root, args.id) / "task.json").exists():
+    record = task_dir(root, args.id)
+    status = None
+    if (record / "task.json").exists():
         require_task_branch(path, args.id)
+        status = read_task(root, args.id)["status"]
     git(root, "worktree", "remove", str(path))
-    print(f"Removed {path}; kept branch {branch} and any task record")
+    if status in ("merged", "abandoned") and not args.keep_record:
+        shutil.rmtree(record)
+        print(f"Removed {path} and its {status} task record; kept branch {branch}")
+    else:
+        print(f"Removed {path}; kept branch {branch} and any task record")
 
 
 def feedback_new(root, args):
@@ -567,6 +574,11 @@ def doctor(root, _args):
             if shutil.which("gh") else None
         legacy_checks = run_quiet(root, "gh", "api", f"repos/{repo}/branches/{branch}/protection/required_status_checks",
                                   "--jq", ".contexts | length") if shutil.which("gh") else None
+        squash = run_quiet(root, "gh", "api", f"repos/{repo}", "--jq",
+                           '"\\(.squash_merge_commit_title)/\\(.squash_merge_commit_message)"') if shutil.which("gh") else None
+        if squash:
+            report("merge", "squash commit", "PR title and description" if squash == "PR_TITLE/PR_BODY" else
+                   f"{squash}; set PR_TITLE/PR_BODY so merge commits keep the PR's decisions")
         if rules is not None or legacy_checks is not None:
             required = "required_status_checks" in (rules or "").split(",") or legacy_checks not in (None, "0")
             report("ci", f"{repo} {branch}", "required status checks" if required else
@@ -654,7 +666,8 @@ def parser():
     tree.add_argument("--base", help="commit to start from (default: HEAD)")
     tree.add_argument("--branch", help=f"branch name (default: harness.json branch pattern, else {DEFAULT_BRANCH})")
     command(trees, "list", worktree_list, "list Git worktrees")
-    command(trees, "remove", worktree_remove, "remove a clean task worktree", ident=True)
+    command(trees, "remove", worktree_remove, "remove a clean task worktree", ident=True).add_argument(
+        "--keep-record", action="store_true", help="keep a merged or abandoned task's record")
 
     feedback = commands.add_parser("feedback", help="record reusable workflow improvements").add_subparsers(required=True)
     command(feedback, "new", feedback_new, "record feedback locally", ident=True).add_argument("--title", required=True)
