@@ -4,7 +4,7 @@ A workflow for coding with several Copilot CLI agents without making your projec
 
 ## Try it on one project
 
-You need Git, Python 3.9+, Copilot CLI for the agents, and the project's own toolchain. Clone this harness separately from your project and install the plugin once:
+You need Git, Python 3.10+, Copilot CLI for the agents, and the project's own toolchain. Clone this harness separately from your project and install the plugin once:
 
 ```sh
 copilot plugin marketplace add ~/dev/agent-harness

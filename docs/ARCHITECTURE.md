@@ -7,6 +7,7 @@
 | `engine/harness.py` | Stdlib-only CLI. It adopts a project, runs its checks, manages record state, and wraps Git worktrees. It has no Copilot dependency. |
 | `harness.json` | This repo's own verification config. Other projects define their own. |
 | `tests/test_engine.py` | Integration tests against disposable Git repositories and worktrees. |
+| `.github/workflows/ci.yml` | Runs the unit tests on the latest Ubuntu with Python 3.10 and the newest stable 3.x for pull requests and pushes to `main`. The `tests` job is the single required check and fails unless every Python leg succeeds. |
 
 ## Task data and checks
 

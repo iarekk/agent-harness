@@ -1,0 +1,48 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  unittest:
+    name: unittest (Python ${{ matrix.python-version }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # 3.10 is the engine's floor (ADR 0001); 3.x is the newest stable release.
+        python-version: ["3.10", "3.x"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python-version }}
+      - run: python --version
+      # Equivalent to the `test` check in harness.json.
+      - run: python -m unittest discover -s tests
+
+  # The single stable check name for the "main" ruleset to require.
+  tests:
+    name: tests
+    needs: unittest
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require every matrix leg to succeed
+        env:
+          RESULT: ${{ needs.unittest.result }}
+        run: |
+          echo "unittest result: $RESULT"
+          test "$RESULT" = success
