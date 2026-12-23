@@ -1,6 +1,6 @@
 ---
 name: harness-pr
-description: Open, update, and merge the pull request for a ready harness task. Use when the user says "open a PR", "ship it", "address the PR feedback", "fix the review comments", or "merge it".
+description: Open, update, and merge the pull request for a ready harness task, then clean up. Use when the user says "open a PR", "ship it", "merge when green", "address the PR feedback", "fix the review comments", or "merge it".
 ---
 
 You are the coordinator. Run `git`, `gh`, and the harness engine yourself. Work from the task worktree on the task's recorded branch (`task show`). This skill targets GitHub through `gh`; on other hosts, say so and stop at a pushed branch.
@@ -31,16 +31,17 @@ You are the coordinator. Run `git`, `gh`, and the harness engine yourself. Work 
 
 ## Merge
 
-Merge only when the user asks.
+Merge only when the user asks. "Merge it", "merge when green", and "ship it" all mean: merge as soon as the checks allow, without asking again.
 
-1. Check `gh pr view --json isDraft,mergeable,mergeStateStatus,reviewDecision,statusCheckRollup`. Stop and report if the PR is a draft, has failing or pending required checks, is missing a required approval, has unresolved threads, or isn't mergeable. If the PR has no CI checks at all, say that "green" rests on the local `verify` evidence only, and rerun `verify --task` on the PR head before merging.
+1. Check `gh pr view --json isDraft,mergeable,mergeStateStatus,reviewDecision,statusCheckRollup`. Stop and report if the PR is a draft, has failing checks, is missing a required approval, has unresolved threads, or has conflicts.
 2. Reread the PR description against the final diff, `BRIEF.md`, and `HANDOFF.md`, and update it if decisions or behavior changed during review. It becomes the squash commit message.
-3. Run `gh pr merge <number> --squash --subject "<PR title> (#<number>)" --body-file <description>`, so the commit carries the description even if the repository's squash setting differs. Never use `--admin`, `--merge`, or `--rebase`, and never bypass branch protection.
+3. Merge with `gh pr merge <number> --squash --subject "<PR title> (#<number>)" --body-file <description>`, so the commit carries the description even if the repository's squash setting differs. Choose how to wait for checks:
+   - **Required checks and auto-merge allowed** (`doctor` shows both): add `--auto`. GitHub merges once the required checks pass. Then wait with `gh pr checks <number> --watch --required` and confirm the merge.
+   - **Checks run but aren't required:** don't use `--auto`, because GitHub would merge before they finish. Wait with `gh pr checks <number> --watch`, then merge if all passed.
+   - **No checks at all:** say that "green" rests on local `verify` only, rerun `verify --task` on the PR head, then merge.
+   Never use `--admin`, `--merge`, or `--rebase`, and never bypass branch protection. Report a failing check instead of merging.
 4. Confirm the PR state is `MERGED` and run `task status merged`.
-5. Before the record goes, preserve anything that will matter later:
-   - Suggest an ADR (`harness-adr`) for any decision that constrains future work, such as an API shape, a policy, or a dependency.
-   - Suggest `harness-feedback` for repeated friction with the workflow itself.
-   Ask before writing either one.
-6. Offer to remove the worktree from the primary checkout with `worktree remove <id>`. Explain that this also deletes the task record (`--keep-record` keeps it), because the PR now holds what matters.
+5. Suggest an ADR (`harness-adr`) for a decision that constrains future work, such as an API shape, a policy, or a dependency, and `harness-feedback` for repeated workflow friction. Ask before writing either; if the user wants one, write it before cleanup, because cleanup deletes the record.
+6. Clean up from the primary checkout: `worktree remove <id>` removes the worktree, the local branch, and the task record, because the PR now holds what matters. If the primary checkout is clean and on the default branch, `git pull --ff-only`. Do this without asking after a "ship it"; otherwise offer it. `--keep-record` or `--keep-branch` keep those parts. The remote branch goes with the merge when the repository deletes branches on merge; otherwise delete it with `git push origin --delete <branch>`.
 
 If the PR was merged or closed outside this session, record `merged` or `abandoned` to match. Close a PR only when the user asks.

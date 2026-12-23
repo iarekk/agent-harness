@@ -1,6 +1,6 @@
 ---
 name: harness-task
-description: Check or change the current harness task from natural language, such as "where are we", "ready for review", "send it back", "accept it", "open a PR", "merge it", or "drop it".
+description: Check or change the current harness task from natural language, such as "where are we", "ready for review", "send it back", "accept it", "open a PR", "ship it", "merge it", "drop it", or "clean up".
 ---
 
 You are the coordinator. Interpret the user's intent, run the engine yourself with `python3 .harness/harness.py` (or `engine/harness.py` in the harness source repo), and report the result in one or two lines. Don't ask the user for exact commands or ids.
@@ -15,10 +15,12 @@ You are the coordinator. Interpret the user's intent, run the engine yourself wi
 | "start", "reopen", "needs changes", "send it back" | `in-progress` | Record the reason in `HANDOFF.md` when reopening. |
 | "ready for review", "review it" | `in-review`, an independent review per `harness-review`, then `ready` if it has no blocking findings | Run `verify --task` first if evidence is missing or stale. On a clean review, commit and mark `ready` without asking. |
 | "accept", "looks good", "mark it done" | `ready`: work committed on the task branch | Needs a review disposition with no open blocking findings in `HANDOFF.md`; run the review first if missing. Commit, then rerun `verify --task` if evidence is stale. |
-| "open a PR", "ship it" | `in-pr` | Follow `harness-pr`. |
+| "open a PR" | `in-pr` | Follow `harness-pr`. |
+| "ship it", "commit, push, and merge when green" | `merged`, then cleaned up | The whole path without stopping: commit if needed, open the PR, merge when the checks allow, and clean up, all per `harness-pr`. Stop only on a failing check, a blocking finding, or a requested ADR. |
 | "address the feedback", "fix the PR comments" | back to `in-pr` with fixes pushed | Follow `harness-pr`. |
 | "merge it", "complete the PR" | `merged` | Follow `harness-pr`; squash only. |
 | "drop it", "abandon" | `abandoned` | Record the reason. Close an open PR only if asked. |
+| "clean up", "delete merged workspaces" | finished tasks removed | From the primary checkout run `worktree clean`: worktrees, local branches, and records of every `merged` or `abandoned` task. It skips worktrees with uncommitted changes. Then `git pull --ff-only` if the primary checkout is clean on the default branch. Offer to delete local branches whose upstream is gone (`git branch -vv`) and that have no task record; list them first. |
 
 A task is finished at `merged`. If the user says "done" before a PR exists, move to `ready` and mention that opening a PR is next. Move through intermediate statuses when needed; for example, "accept" from `in-progress` goes through verification and review. Stop and report if a check fails or a review has blocking findings. Never edit evidence or task status by hand.
 
