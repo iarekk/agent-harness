@@ -42,3 +42,4 @@
 - Independent review: no blocking findings; all acceptance criteria met.
 - Non-blocking, fixed: an unresolvable recorded base falls back to the default branch; approval lines outside the section are tested as ignored; multi-line `--by`/`--note` rejected for every line separator; the PR skill lists recorded approvals; the workflow skill and concepts guide mention the approval step; ADOPTING explains base resolution and the no-gate case.
 - Accepted as is: approvals added to a CRLF brief end in `\n`; a branch can still add rules or approve categories in its own brief (visible in the diff and to reviewers).
+- Pull request: https://github.com/iarekk/agent-harness/pull/9
