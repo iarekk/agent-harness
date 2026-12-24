@@ -6,6 +6,7 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 
 
@@ -202,6 +203,136 @@ class HarnessTest(unittest.TestCase):
         })
         self.cli("verify")
         self.assertFalse((self.repo / "marker").exists())
+
+    def test_verify_reports_a_running_check_and_forwards_partial_output(self):
+        self.cli("init", "--profile", "generic")
+        self.configure(self.repo, {"name": "slow", "argv": [
+            sys.executable, "-c", "import sys, time; sys.stdout.write('.'); sys.stdout.flush(); time.sleep(3)",
+        ]}, heartbeat_seconds=1)
+        proc = subprocess.Popen([sys.executable, str(SOURCE), "verify"], cwd=self.repo,
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        self.addCleanup(proc.kill)
+        os.set_blocking(proc.stdout.fileno(), False)
+        early = b""
+        for _ in range(100):
+            early += proc.stdout.read() or b""
+            if b"." in early.split(b"\n", 1)[-1]:
+                break
+            time.sleep(0.05)
+        self.assertIsNone(proc.poll(), "the dot should arrive while the check is still running")
+        self.assertIn(b".", early.split(b"\n", 1)[-1])
+        os.set_blocking(proc.stdout.fileno(), True)
+        out, err = proc.communicate(timeout=30)
+        self.assertEqual(proc.returncode, 0, (early + out + err).decode())
+        beats = re.findall(r"\[slow\] still running: \d+s elapsed, quiet \d+s", err.decode())
+        self.assertGreaterEqual(len(beats), 2, err.decode())
+        self.assertIn("[slow] PASS", (early + out).decode())
+
+    def test_task_show_reports_progress_and_marks_it_stale_after_verify_dies(self):
+        tree = self.setup_task(heartbeat_seconds=1)
+        self.configure(tree, {"name": "sleepy", "argv": [
+            sys.executable, "-c", "import os, time; open('local.log', 'w').write(str(os.getpid())); time.sleep(30)",
+        ]}, heartbeat_seconds=1)
+        self.addCleanup(self.stop_recorded_group, tree / "local.log")
+        proc = subprocess.Popen([sys.executable, str(SOURCE), "verify", "--task", "sample-task"], cwd=tree,
+                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        self.addCleanup(proc.kill)
+        progress = None
+        for _ in range(100):
+            progress = json.loads(self.cli("task", "show", "sample-task", cwd=tree))["progress"]
+            if progress and (tree / "local.log").exists() and (tree / "local.log").read_text():
+                break
+            time.sleep(0.05)
+        self.assertEqual(progress["check"], "sleepy")
+        self.assertFalse(progress["stale"])
+        self.assertEqual(set(progress) - {"stale", "heartbeat_seconds"},
+                         {"check", "started", "last_output", "last_progress"})
+        # The check leads its own process group, so killing verify alone leaves it running; stop it too.
+        proc.kill()
+        proc.wait()
+        self.stop_recorded_group(tree / "local.log")
+        time.sleep(3.5)
+        progress = json.loads(self.cli("task", "show", "sample-task", cwd=tree))["progress"]
+        self.assertEqual(progress["check"], "sleepy")
+        self.assertTrue(progress["stale"])
+
+    def stop_recorded_group(self, pidfile):
+        """Kill the process group led by the check whose pid starts pidfile, if it recorded one."""
+        try:
+            pid = int(pidfile.read_text().split()[0])
+        except (OSError, ValueError, IndexError):
+            return
+        try:
+            os.killpg(pid, 9) if hasattr(os, "killpg") else os.kill(pid, 9)
+        except OSError:
+            pass
+
+    def assert_gone(self, pid):
+        for _ in range(100):
+            try:
+                os.kill(pid, 0)
+            except ProcessLookupError:
+                return
+            time.sleep(0.05)
+        self.fail(f"process {pid} is still running")
+
+    def test_sigterm_to_verify_stops_the_check_and_clears_progress(self):
+        tree = self.setup_task(heartbeat_seconds=1)
+        self.configure(tree, {"name": "sleepy", "argv": [
+            sys.executable, "-c",
+            "import os, subprocess, time; p = subprocess.Popen(['sleep', '30']); "
+            "open('local.log', 'w').write(str(os.getpid()) + ' ' + str(p.pid)); time.sleep(30)",
+        ]}, heartbeat_seconds=1)
+        pidfile = tree / "local.log"
+        self.addCleanup(self.stop_recorded_group, pidfile)
+        proc = subprocess.Popen([sys.executable, str(SOURCE), "verify", "--task", "sample-task"], cwd=tree,
+                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        self.addCleanup(proc.kill)
+        for _ in range(100):
+            if pidfile.exists() and len(pidfile.read_text().split()) == 2:
+                break
+            time.sleep(0.05)
+        check, grandchild = map(int, pidfile.read_text().split())
+        proc.terminate()
+        self.assertEqual(proc.wait(timeout=10), 128 + 15)
+        self.assert_gone(check)
+        self.assert_gone(grandchild)
+        evidence = json.loads((self.repo / ".harness/state/sample-task/evidence.json").read_text())
+        self.assertNotIn("progress", evidence)
+        self.assertFalse(evidence["passed"])
+        self.assertIsNone(json.loads(self.cli("task", "show", "sample-task", cwd=tree))["progress"])
+
+    def test_timed_out_check_reports_and_leaves_nothing_running(self):
+        self.cli("init", "--profile", "generic")
+        self.configure(self.repo, {"name": "hang", "timeout_seconds": 1, "argv": [
+            sys.executable, "-c",
+            "import subprocess, time; p = subprocess.Popen(['sleep', '30']); "
+            "open('grandchild.pid', 'w').write(str(p.pid)); print('unflushed'); time.sleep(30)",
+        ]})
+        result = self.cli("verify", code=1)
+        self.assertIn("unflushed", result, "PYTHONUNBUFFERED should surface output before the timeout")
+        self.assertRegex(result, r"\[hang\] timed out after 1s: \d+s elapsed, quiet \d+s")
+        if hasattr(os, "getloadavg"):
+            self.assertRegex(result, r"load \d+\.\d on \d+ CPUs")
+        self.assertIn("[hang] FAIL (124)", result)
+        pid = int((self.repo / "grandchild.pid").read_text())
+        for _ in range(40):
+            try:
+                os.kill(pid, 0)
+            except ProcessLookupError:
+                break
+            time.sleep(0.05)
+        else:
+            os.kill(pid, 9)
+            self.fail("the grandchild sleep outlived the timed-out check")
+
+    def test_invalid_heartbeat_fails_verify_and_doctor(self):
+        self.cli("init", "--profile", "generic")
+        for value in (0, -1, 1.5, "30", True):
+            self.configure(self.repo, {"name": "check", "argv": [sys.executable, "-c", "pass"]},
+                           heartbeat_seconds=value)
+            self.assertIn("heartbeat_seconds must be a positive integer", self.cli("verify", code=2))
+            self.assertIn("heartbeat_seconds must be a positive integer", self.cli("doctor", code=1))
 
     def test_worktree_cleanup_keeps_active_work_and_retires_finished_tasks(self):
         tree = self.setup_task(branch="{user}/{id}")

@@ -10,13 +10,16 @@ import os
 from pathlib import Path
 import re
 import shutil
+import signal
 import stat
 import subprocess
 import sys
 import tempfile
+import threading
+import time
 
 
-VERSION = "0.8.0"
+VERSION = "0.9.0"
 SOURCE = Path(__file__).resolve()
 ENGINE = ".harness/harness.py"
 CONFIG = "harness.json"
@@ -185,9 +188,18 @@ def checks(root):
             raise HarnessError(f"{CONFIG}: {name} needs a positive timeout_seconds")
         result.append((name, argv, timeout))
         seen.add(name)
+    heartbeat_seconds(config)
     approval_rules(config)
     version_config(config)
     return result
+
+
+def heartbeat_seconds(config):
+    """How often verify reports a running check, in seconds (default 30)."""
+    value = config.get("heartbeat_seconds", 30)
+    if type(value) is not int or value < 1:
+        raise HarnessError(f"{CONFIG}: heartbeat_seconds must be a positive integer")
+    return value
 
 
 def approval_rules(config):
@@ -431,7 +443,21 @@ def task_show(root, args):
     task["documents"] = str(documents_dir(tree, ident)) if tree else f"{RECORDS}/{ident} on {task['branch']}"
     task["state"] = str(task_dir(root, ident))
     task["acceptance"] = acceptance(root, ident)
+    task["progress"] = check_progress(root, ident)
     print(json.dumps(task, indent=2))
+
+
+def check_progress(root, ident):
+    """The check verify is running, stale once its last report is three intervals old; None if none."""
+    path = task_dir(root, ident) / "evidence.json"
+    try:
+        progress = read_json(path).get("progress") if path.exists() else None
+        last = datetime.datetime.fromisoformat(progress["last_progress"])
+        interval = progress["heartbeat_seconds"]
+        age = (datetime.datetime.now(datetime.timezone.utc) - last).total_seconds()
+    except (HarnessError, TypeError, KeyError, ValueError, AttributeError):
+        return None
+    return {**progress, "stale": age > 3 * interval}
 
 
 def acceptance(root, ident):
@@ -854,18 +880,33 @@ def verify(root, args):
         write_json(evidence_path, record)
         before = fingerprint(root, args.task)
     results = {}
-    for name, argv, timeout in checks(root):
-        print(f"[{name}] {argv!r}", flush=True)
-        try:
-            code = subprocess.run(argv, cwd=root, timeout=timeout).returncode
-        except subprocess.TimeoutExpired:
-            print(f"[{name}] timed out after {timeout}s", file=sys.stderr)
-            code = 124
-        except OSError as error:
-            print(f"[{name}] {error}", file=sys.stderr)
-            code = 126
-        results[name] = code
-        print(f"[{name}] {'PASS' if code == 0 else f'FAIL ({code})'}", flush=True)
+    configured = checks(root)
+    interval = heartbeat_seconds(read_json(project_path(root, CONFIG)))
+
+    def progress(value):
+        if evidence_path is not None:
+            record["progress"] = value
+            write_json(evidence_path, record)
+
+    def stop(signum, _frame):
+        # Raise once so run_check stops the check's process group; ignore repeats while it does.
+        for sig in stops:
+            signal.signal(sig, signal.SIG_IGN)
+        raise SystemExit(128 + signum)
+
+    stops = [sig for sig in (getattr(signal, "SIGTERM", None), getattr(signal, "SIGHUP", None)) if sig is not None]
+    previous = {sig: signal.signal(sig, stop) for sig in stops}
+    try:
+        for name, argv, timeout in configured:
+            print(f"[{name}] {argv!r}", flush=True)
+            code = run_check(root, name, argv, timeout, interval, progress)
+            results[name] = code
+            print(f"[{name}] {'PASS' if code == 0 else f'FAIL ({code})'}", flush=True)
+    finally:
+        for sig, handler in previous.items():
+            signal.signal(sig, handler)
+        if evidence_path is not None and record.pop("progress", None) is not None:
+            write_json(evidence_path, record)
     passed = all(code == 0 for code in results.values())
     if evidence_path is not None:
         if before != fingerprint(root, args.task):
@@ -875,6 +916,124 @@ def verify(root, args):
         write_json(evidence_path, record)
         print(evidence_path)
     return 0 if passed else 1
+
+
+def utc_iso(wall):
+    return datetime.datetime.fromtimestamp(wall, datetime.timezone.utc).isoformat(timespec="seconds")
+
+
+def load_note():
+    """", load 14.2 on 8 CPUs", or "" where the load average is unavailable."""
+    try:
+        load = os.getloadavg()[0]
+    except (AttributeError, OSError):
+        return ""
+    return f", load {load:.1f} on {os.cpu_count() or '?'} CPUs"
+
+
+def forward(source, target, seen):
+    """Copy a check's output as it arrives, partial lines included, noting when it last printed."""
+    sink = getattr(target, "buffer", None)
+    fd = source.fileno()
+    broken = False
+    while True:
+        try:
+            chunk = os.read(fd, 65536)
+        except OSError:
+            break
+        if not chunk:
+            break
+        seen[0] = time.monotonic()
+        if broken:
+            continue  # Our own output is gone; keep draining so the check doesn't block on a full pipe.
+        try:
+            if sink is None:
+                target.write(chunk.decode(errors="replace"))
+            else:
+                sink.write(chunk)
+            target.flush()
+        except (OSError, ValueError):
+            broken = True
+    source.close()
+
+
+def stop_group(proc, grouped):
+    """Stop the check and, where process groups exist, everything it started."""
+    def signal_all(sig):
+        try:
+            if grouped:
+                os.killpg(proc.pid, sig)
+            elif sig == signal.SIGTERM:
+                proc.terminate()
+            else:
+                proc.kill()
+        except OSError:
+            pass
+    signal_all(signal.SIGTERM)
+    try:
+        proc.wait(timeout=2)
+    except subprocess.TimeoutExpired:
+        pass
+    signal_all(getattr(signal, "SIGKILL", signal.SIGTERM))
+    proc.wait()
+
+
+def run_check(root, name, argv, timeout, interval, progress):
+    """Run one check, reporting every interval while it runs; return its exit code (124 on timeout)."""
+    grouped = hasattr(os, "setsid") and hasattr(os, "killpg")
+    env = dict(os.environ)
+    # Pipes make Python block-buffer stdout, which hides output and overstates quiet time; users can override.
+    env.setdefault("PYTHONUNBUFFERED", "1")
+    try:
+        proc = subprocess.Popen(argv, cwd=root, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                start_new_session=grouped, env=env)
+    except OSError as error:
+        print(f"[{name}] {error}", file=sys.stderr)
+        return 126
+    start, start_wall = time.monotonic(), time.time()
+    seen = [None]
+    readers = [threading.Thread(target=forward, args=(pipe, target, seen), daemon=True)
+               for pipe, target in ((proc.stdout, sys.stdout), (proc.stderr, sys.stderr))]
+    for reader in readers:
+        reader.start()
+
+    def status():
+        now = time.monotonic()
+        quiet = now - (seen[0] if seen[0] is not None else start)
+        return now, f"{now - start:.0f}s elapsed, quiet {quiet:.0f}s{load_note()}"
+
+    def report(now):
+        wall = time.time()
+        progress({"check": name, "heartbeat_seconds": interval, "started": utc_iso(start_wall),
+                  "last_output": None if seen[0] is None else utc_iso(wall - (now - seen[0])),
+                  "last_progress": utc_iso(wall)})
+
+    deadline, beat = start + timeout, start + interval
+    try:
+        report(start)
+        while True:
+            try:
+                code = proc.wait(timeout=max(min(deadline, beat) - time.monotonic(), 0))
+                break
+            except subprocess.TimeoutExpired:
+                now, detail = status()
+                if now >= deadline:
+                    stop_group(proc, grouped)
+                    print(f"[{name}] timed out after {timeout}s: {detail}", file=sys.stderr, flush=True)
+                    code = 124
+                    break
+                if now >= beat:
+                    print(f"[{name}] still running: {detail}", file=sys.stderr, flush=True)
+                    report(now)
+                    while beat <= now:
+                        beat += interval
+    except BaseException:
+        stop_group(proc, grouped)
+        raise
+    for reader in readers:
+        # A process the check left behind may hold the pipes open; don't wait on it.
+        reader.join(timeout=1)
+    return code
 
 
 def worktree_path(root, ident):
