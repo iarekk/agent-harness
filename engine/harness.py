@@ -16,7 +16,7 @@ import sys
 import tempfile
 
 
-VERSION = "0.7.0"
+VERSION = "0.8.0"
 SOURCE = Path(__file__).resolve()
 ENGINE = ".harness/harness.py"
 CONFIG = "harness.json"
@@ -35,8 +35,12 @@ GUIDANCE = """{begin}
   They are public: no secrets, local paths, or private data. Status and evidence stay local in the
   primary checkout under `.harness/state/<id>/`, which Git ignores.
 - Use one Git worktree per task. Run `python3 .harness/harness.py --help`.
-- Lifecycle: planned -> in-progress -> in-review -> ready -> in-pr -> merged, or abandoned.
+- Lifecycle: planned -> in-progress -> in-review -> in-uat -> ready -> in-pr -> merged, or abandoned.
 - Verify with the project's checks. A separate reviewer checks the diff against the brief.
+- After a clean review, commit and move to `in-uat`: a separate acceptance role runs the scenarios in
+  `docs/UAT.md` against the acceptance criteria on the committed snapshot, without editing product code.
+  Record the result in `HANDOFF.md` under `## User acceptance` and with `task uat passed|failed|skipped`
+  (failed and skipped need `--reason`); `ready` needs a current passed or skipped result.
 - High-risk changes (auth, payments, data-deletion, secrets, migrations, production-config,
   major-version) need the user's explicit agreement, recorded in the brief's "Risk and approvals"
   section with `task approve` before the work. Paths configured under `approvals` in `harness.json`
@@ -46,7 +50,7 @@ GUIDANCE = """{begin}
   `major-version` approval in a task brief changed on the branch. The brief states the planned level.
 - Git policy (default; users need not restate it): commit task work only to the task's recorded
   branch, locally and without asking: the brief when the task starts, the work once the independent
-  review has no blocking findings. Push it and open or update its pull request when the user asks for a PR or for PR feedback
+  review has no blocking findings, and the handoff once acceptance is recorded. Push it and open or update its pull request when the user asks for a PR or for PR feedback
   to be addressed. Merge only when the user asks: squash merge after required checks and approvals
   pass, never bypassing branch protection. Never force-push or rewrite shared branches.
 {end}""".format(begin=BEGIN, end=END)
@@ -61,14 +65,17 @@ PROFILES = {
 NEXT_STATUS = {
     "planned": {"in-progress", "abandoned"},
     "in-progress": {"in-review", "abandoned"},
-    "in-review": {"in-progress", "ready", "abandoned"},
+    "in-review": {"in-progress", "in-uat", "abandoned"},
+    "in-uat": {"in-progress", "ready", "abandoned"},
     "ready": {"in-progress", "in-pr", "abandoned"},
     "in-pr": {"in-progress", "merged", "abandoned"},
     "merged": set(),
     "abandoned": {"in-progress"},
 }
-NEEDS_EVIDENCE = {"in-review", "ready", "in-pr"}
-NEEDS_COMMIT = {"ready", "in-pr"}
+NEEDS_EVIDENCE = {"in-review", "in-uat", "ready", "in-pr"}
+NEEDS_CLEAN = {"in-uat", "ready", "in-pr"}
+NEEDS_GATES = {"ready", "in-pr"}
+UAT_OUTCOMES = ("passed", "failed", "skipped")
 SLUG = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 CATEGORIES = ("auth", "payments", "data-deletion", "secrets", "migrations", "production-config", "major-version")
 RISK_HEADING = "## Risk and approvals"
@@ -295,6 +302,10 @@ def upgrade(root, _args):
     write(engine, SOURCE.read_bytes())
     write(project_path(root, ".harness/.gitignore"), IGNORE)
     write(agents, guide.encode())
+    uat = project_path(root, UAT_DOC)
+    if not uat.exists():
+        write(uat, STARTERS[UAT_DOC].encode())
+        print(f"Added {UAT_DOC}; describe how users run the product there")
     records = project_path(primary_checkout(root), RECORDS)
     for ident, _ in local:
         state.mkdir(parents=True, exist_ok=True)
@@ -333,7 +344,7 @@ def local_records(root):
     return found
 
 
-ACTIVE = ("in-progress", "in-review", "ready", "in-pr")
+ACTIVE = ("in-progress", "in-review", "in-uat", "ready", "in-pr")
 
 
 def task_dir(root, ident):
@@ -401,7 +412,7 @@ def task_new(root, args):
     risk = f"\n{RISK_HEADING}\n\nNone.\n"
     documents.mkdir(parents=True)
     write(documents / "BRIEF.md", ("# Brief\n\n## Goal and scope\n\n## Acceptance criteria\n" + risk + design).encode())
-    write(documents / "HANDOFF.md", b"# Handoff\n\n## Changes and evidence\n\n## Review and disposition\n")
+    write(documents / "HANDOFF.md", b"# Handoff\n\n## Changes and evidence\n\n## Review and disposition\n\n## User acceptance\n")
     print(documents)
 
 
@@ -419,7 +430,20 @@ def task_show(root, args):
     tree = branch_worktree(root, task["branch"])
     task["documents"] = str(documents_dir(tree, ident)) if tree else f"{RECORDS}/{ident} on {task['branch']}"
     task["state"] = str(task_dir(root, ident))
+    task["acceptance"] = acceptance(root, ident)
     print(json.dumps(task, indent=2))
+
+
+def acceptance(root, ident):
+    """The recorded acceptance result, with whether it still matches the project inputs; None if not recorded."""
+    path = task_dir(root, ident) / "uat.json"
+    if not path.exists():
+        return None
+    result = read_json(path)
+    tree = branch_worktree(root, read_task(root, ident)["branch"])
+    current = (result.get("engine") == VERSION and tree is not None
+               and result.get("fingerprint") == fingerprint(tree, ident))
+    return {"outcome": result.get("outcome"), "reason": result.get("reason"), "current": current}
 
 
 def task_list(root, _args):
@@ -762,23 +786,60 @@ def task_status(root, args):
     old, new = task["status"], args.status
     if new not in NEXT_STATUS[old]:
         raise HarnessError(f"Not a valid transition: {old} -> {new}")
-    if new in NEEDS_COMMIT and git(root, "status", "--porcelain", "--untracked-files=normal"):
+    if new in NEEDS_CLEAN and git(root, "status", "--porcelain", "--untracked-files=normal"):
         raise HarnessError(f"Commit the task work on {task['branch']} first")
-    if new in NEEDS_COMMIT:
+    if new in NEEDS_GATES:
         require_approvals(root, args.id, task)
         version_gate(root, task)
     if new in NEEDS_EVIDENCE:
-        evidence = task_dir(root, args.id) / "evidence.json"
-        if not evidence.exists():
-            raise HarnessError(f"Run verify --task {args.id} first")
-        result = read_json(evidence)
-        if (result.get("passed") is not True or result.get("task") != args.id
-                or result.get("engine") != VERSION
-                or result.get("fingerprint") != fingerprint(root, args.id)):
-            raise HarnessError(f"Passing evidence is missing or stale; rerun verify --task {args.id}")
+        require_evidence(root, args.id)
+    if old == "in-uat" and new == "ready":
+        path = task_dir(root, args.id) / "uat.json"
+        if not path.exists():
+            raise HarnessError(f"Record the acceptance result first: task uat passed|failed|skipped --task {args.id}")
+        result = read_json(path)
+        if result.get("outcome") not in ("passed", "skipped"):
+            raise HarnessError(f"Acceptance {result.get('outcome')}; return to in-progress, fix it, and repeat review "
+                               "and acceptance")
+        if result.get("engine") != VERSION or result.get("fingerprint") != fingerprint(root, args.id):
+            raise HarnessError("The acceptance result is stale: project inputs or the engine changed since it was "
+                               "recorded; rerun acceptance and task uat")
     task["status"] = new
     write_json(task_dir(root, args.id) / "task.json", task)
     print(f"{args.id}: {old} -> {new}")
+
+
+def require_evidence(root, ident):
+    """Return the fingerprint of passing evidence that matches the current project inputs, or raise."""
+    evidence = task_dir(root, ident) / "evidence.json"
+    if not evidence.exists():
+        raise HarnessError(f"Run verify --task {ident} first")
+    result = read_json(evidence)
+    if (result.get("passed") is not True or result.get("task") != ident
+            or result.get("engine") != VERSION
+            or result.get("fingerprint") != fingerprint(root, ident)):
+        raise HarnessError(f"Passing evidence is missing or stale; rerun verify --task {ident}")
+    return result["fingerprint"]
+
+
+def task_uat(root, args):
+    reason = (args.reason or "").strip()
+    if args.outcome in ("failed", "skipped") and not reason:
+        raise HarnessError(f"Acceptance {args.outcome} needs --reason")
+    ident = args.task or current_task(root)
+    task = read_task(root, ident)
+    require_task_branch(root, ident)
+    if task["status"] != "in-uat":
+        raise HarnessError(f"Move {ident} to in-uat before recording acceptance; it is {task['status']}")
+    try:
+        current = require_evidence(root, ident)
+    except HarnessError as error:
+        raise HarnessError(f"Project inputs changed since verification, so acceptance didn't test the reviewed "
+                           f"snapshot; remove or revert the changes (keep artifacts under {STATE}/{ident}/uat/), "
+                           f"or return to in-progress ({error})") from error
+    write_json(task_dir(root, ident) / "uat.json",
+               {"outcome": args.outcome, "reason": reason or None, "fingerprint": current, "engine": VERSION})
+    print(f"{ident}: acceptance {args.outcome}" + (f" ({reason})" if reason else ""))
 
 
 def verify(root, args):
@@ -937,9 +998,59 @@ def feedback_list(root, _args):
         print(path.relative_to(root))
 
 
+UAT_DOC = "docs/UAT.md"
 STARTERS = {
     "docs/ARCHITECTURE.md": "# Architecture\n\nDescribe the system, entry points, and boundaries here.\n",
     "docs/adr/README.md": "# Decisions\n\nRecord durable decisions and their trade-offs here.\n",
+    UAT_DOC: """# User acceptance
+
+No scenarios yet; acceptance is recorded as skipped
+(`task uat skipped --reason "no scenarios in docs/UAT.md"`).
+
+After a clean review, a separate acceptance role uses this document to prove a task's acceptance
+criteria the way a user would, on the committed snapshot and without changing product code or tests.
+Grow it with the product: start with one scenario for the main user-visible capability, and remove
+the "No scenarios yet" line above when you add it.
+
+## How to run the product as a user
+
+Write the exact commands to build, install, or start the product from a fresh task worktree, and how
+a user reaches it (an import, a command, a URL, a screen).
+
+## Scenarios
+
+Write each scenario as given / when / then, with exact commands and the observations that count as a
+pass:
+
+    ### <capability>
+    - Given: <starting state and data>
+    - When: <exact command or user action>
+    - Then: <what the user observes: output, response, screen>
+
+Examples by project type:
+
+- Library: run the documented examples or doctests against the built package.
+- CLI: invoke the command with sample inputs and compare its output and exit code with the expected ones.
+- Service: start it locally, call its endpoints, and check the responses and status codes.
+- UI: drive the interface through the user's path, capture screenshots, and check accessibility.
+
+## Evidence to capture
+
+Name what the acceptance role keeps as proof: logs, command output, responses, or screenshots. It
+writes them under the ignored `.harness/state/<id>/uat/` folder and summarizes them in the task's
+`HANDOFF.md` under `## User acceptance`.
+
+## Isolation
+
+Several task worktrees can run at once. Say how a scenario avoids clashes: ports, databases, data
+directories, and caches per worktree, and how to clean them up.
+
+## Growing this document
+
+Add a scenario when a user-visible capability ships. When a scenario is stable and cheap to run,
+promote it into an automated check in `harness.json` so `verify` runs it on every task, and keep
+here only what needs a user's eye.
+""",
 }
 
 
@@ -1027,7 +1138,10 @@ def doctor(root, _args):
                f"{', '.join(tracked)}; remove with git rm --cached", ok=not tracked)
         for name in STARTERS:
             present = project_path(root, name).is_file()
-            report("docs", name, "present" if present else "missing; run init", ok=present)
+            # Engines before 0.8.0 didn't write docs/UAT.md; upgrade adds it.
+            advisory = name == UAT_DOC and outdated
+            report("docs", name, "present" if present else "missing; upgrade adds it" if advisory
+                   else "missing; run init", ok=present or advisory)
     if SOURCE != root / "engine/harness.py":
         legacy = legacy_records(root)
         report("legacy", "committed task records", "none" if not legacy else
@@ -1171,6 +1285,10 @@ def parser():
     approve.add_argument("--by", required=True, help="who approved, as the user stated it")
     approve.add_argument("--note", help="the user's words or context")
     approve.add_argument("--task", type=slug, help="task id (default: the current task branch)")
+    uat = command(tasks, "uat", task_uat, "record the acceptance result of a task in in-uat")
+    uat.add_argument("outcome", choices=UAT_OUTCOMES)
+    uat.add_argument("--reason", help="why it failed or was skipped (required for failed and skipped)")
+    uat.add_argument("--task", type=slug, help="task id (default: the current task branch)")
 
     trees = commands.add_parser("worktree", help="manage isolated task checkouts").add_subparsers(required=True)
     tree = command(trees, "new", worktree_new, "create a worktree and task branch", ident=True)

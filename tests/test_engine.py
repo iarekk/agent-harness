@@ -151,11 +151,12 @@ class HarnessTest(unittest.TestCase):
         (tree / "local.log").write_text("Ignored output")
         self.cli("task", "status", "sample-task", "in-review", cwd=tree)
         (tree / "sample").write_text("changed")
-        self.assertIn("Commit the task work", self.cli("task", "status", "sample-task", "ready", cwd=tree, code=2))
+        self.assertIn("Commit the task work", self.cli("task", "status", "sample-task", "in-uat", cwd=tree, code=2))
         self.git("commit", "-am", "Change sample", cwd=tree)
-        self.assertIn("stale", self.cli("task", "status", "sample-task", "ready", cwd=tree, code=2))
+        self.assertIn("stale", self.cli("task", "status", "sample-task", "in-uat", cwd=tree, code=2))
         (tree / "sample").write_text("ready")
         self.git("commit", "-am", "Restore sample", cwd=tree)
+        self.accept(tree)
         for status in ("ready", "in-pr", "merged"):
             self.cli("task", "status", status, cwd=tree)
         self.assertIn("Not a valid transition", self.cli("task", "status", "in-progress", cwd=tree, code=2))
@@ -276,7 +277,9 @@ class HarnessTest(unittest.TestCase):
     def test_merged_documents_stay_and_their_id_cannot_be_reused(self):
         tree = self.setup_task()
         self.cli("verify", "--task", cwd=tree)
-        for status in ("in-review", "ready", "in-pr"):
+        self.cli("task", "status", "in-review", cwd=tree)
+        self.accept(tree)
+        for status in ("ready", "in-pr"):
             self.cli("task", "status", status, cwd=tree)
         self.git("merge", "--squash", "iarekk/sample-task")
         self.git("commit", "-m", "Make a change")
@@ -316,6 +319,26 @@ class HarnessTest(unittest.TestCase):
         self.assertEqual(changed, {".harness/.gitignore", ".harness/harness.py"})
         self.cli("doctor")
 
+    def test_upgrade_adds_a_missing_uat_document_and_keeps_an_existing_one(self):
+        self.cli("init", "--profile", "generic")
+        self.configure(self.repo, {"name": "check", "argv": [sys.executable, "-c", "pass"]})
+        uat = self.repo / "docs/UAT.md"
+        self.assertIn("No scenarios yet; acceptance is recorded as skipped", uat.read_text())
+        uat.unlink()
+        self.git("add", ".")
+        self.git("commit", "-m", "Adopt an older harness")
+        self.assertIn("docs/UAT.md: missing; run init", self.cli("doctor", code=1))
+        engine = self.repo / ".harness/harness.py"
+        engine.write_bytes(SOURCE.read_bytes().replace(f'VERSION = "{VERSION}"'.encode(), b'VERSION = "0.7.0"'))
+        self.assertIn("docs/UAT.md: missing; upgrade adds it", self.cli("doctor"))
+        self.assertIn("Added docs/UAT.md", self.upgrade_with_copy())
+        self.assertIn("No scenarios yet", uat.read_text())
+        self.cli("doctor")
+        uat.write_text("# User acceptance\n\nOur scenarios.\n")
+        self.assertNotIn("Added docs/UAT.md", self.upgrade_with_copy())
+        self.assertEqual(uat.read_text(), "# User acceptance\n\nOur scenarios.\n")
+        self.cli("doctor")
+
     def test_upgrade_refuses_while_a_task_is_active(self):
         self.legacy_layout(old="merged", busy="in-review")
         self.assertIn("active tasks before upgrading: busy", self.upgrade_with_copy(code=2))
@@ -332,10 +355,76 @@ class HarnessTest(unittest.TestCase):
         self.git("commit", "-m", "Adopt harness")
         self.assertIn("[records] tracked task state: .harness/tasks/x/task.json", self.cli("doctor", code=1))
 
+    def accept(self, tree, *outcome):
+        """Move a reviewed task to in-uat and record an acceptance result (default: skipped with a reason)."""
+        self.cli("task", "status", "in-uat", cwd=tree)
+        return self.cli("task", "uat", *(outcome or ("skipped", "--reason", "no scenarios")), cwd=tree)
+
     def reach_ready(self, tree, code=0):
         self.cli("verify", "--task", cwd=tree)
         self.cli("task", "status", "in-review", cwd=tree)
+        self.accept(tree)
         return self.cli("task", "status", "ready", cwd=tree, code=code)
+
+    def test_acceptance_stage_gates_ready(self):
+        tree = self.setup_task()
+        state = self.repo / ".harness/state/sample-task"
+        self.cli("verify", "--task", cwd=tree)
+        self.assertIn("Move sample-task to in-uat", self.cli("task", "uat", "passed", cwd=tree, code=2))
+        self.cli("task", "status", "in-review", cwd=tree)
+        self.assertIn("Not a valid transition: in-review -> ready",
+                      self.cli("task", "status", "ready", cwd=tree, code=2))
+        (tree / "notes.txt").write_text("uncommitted")
+        self.assertIn("Commit the task work", self.cli("task", "status", "in-uat", cwd=tree, code=2))
+        (tree / "notes.txt").unlink()
+        self.cli("task", "status", "in-uat", cwd=tree)
+        self.assertIsNone(json.loads(self.cli("task", "show", cwd=tree))["acceptance"])
+        self.assertIn("Record the acceptance result first", self.cli("task", "status", "ready", cwd=tree, code=2))
+        self.assertIn("needs --reason", self.cli("task", "uat", "skipped", cwd=tree, code=2))
+        self.assertIn("needs --reason", self.cli("task", "uat", "failed", "--reason", " ", cwd=tree, code=2))
+        self.assertFalse((state / "uat.json").exists())
+        # An untracked file created during acceptance means it didn't test the reviewed snapshot.
+        (tree / "screenshot.png").write_text("artifact in the wrong place")
+        self.assertIn("Project inputs changed since verification", self.cli("task", "uat", "passed", cwd=tree, code=2))
+        (tree / "screenshot.png").unlink()
+        (state / "uat").mkdir()
+        (state / "uat/output.log").write_text("artifact in the right place")
+        self.cli("task", "uat", "failed", "--reason", "criterion 2 fails", cwd=tree)
+        record = json.loads((state / "uat.json").read_text())
+        self.assertEqual((record["outcome"], record["reason"], record["engine"]),
+                         ("failed", "criterion 2 fails", VERSION))
+        self.assertEqual(record["fingerprint"], json.loads((state / "evidence.json").read_text())["fingerprint"])
+        self.assertEqual(json.loads(self.cli("task", "show", cwd=tree))["acceptance"],
+                         {"outcome": "failed", "reason": "criterion 2 fails", "current": True})
+        self.assertIn("Acceptance failed", self.cli("task", "status", "ready", cwd=tree, code=2))
+        self.cli("task", "status", "in-progress", cwd=tree)
+        self.cli("task", "status", "in-review", cwd=tree)
+        self.cli("task", "status", "in-uat", cwd=tree)
+        self.cli("task", "uat", "passed", cwd=tree)
+        self.assertIsNone(json.loads((state / "uat.json").read_text())["reason"])
+        # A committed product change after acceptance makes the result stale.
+        (tree / "extra.txt").write_text("a product edit")
+        self.git("add", "extra.txt", cwd=tree)
+        self.git("commit", "-m", "Edit during acceptance", cwd=tree)
+        self.assertFalse(json.loads(self.cli("task", "show", "sample-task"))["acceptance"]["current"])
+        self.cli("verify", "--task", cwd=tree)
+        self.assertIn("acceptance result is stale", self.cli("task", "status", "ready", cwd=tree, code=2))
+        self.git("rm", "-q", "extra.txt", cwd=tree)
+        self.git("commit", "-m", "Revert the edit", cwd=tree)
+        self.cli("verify", "--task", cwd=tree)
+        # The handoff is a task document: recording acceptance in it keeps the result current.
+        (tree / ".harness/tasks/sample-task/HANDOFF.md").write_text("# Handoff\n\n## User acceptance\n\nPassed.\n")
+        self.git("commit", "-am", "Record acceptance", cwd=tree)
+        self.assertEqual(json.loads(self.cli("task", "show", cwd=tree))["acceptance"],
+                         {"outcome": "passed", "reason": None, "current": True})
+        self.assertIn("in-uat -> ready", self.cli("task", "status", "ready", cwd=tree))
+
+    def test_skipped_acceptance_allows_ready(self):
+        tree = self.setup_task()
+        self.cli("verify", "--task", cwd=tree)
+        self.cli("task", "status", "in-review", cwd=tree)
+        self.assertIn("acceptance skipped (no scenarios)", self.accept(tree))
+        self.cli("task", "status", "ready", cwd=tree)
 
     def test_configured_risky_paths_need_a_committed_approval(self):
         tree = self.setup_task(approvals={"migrations": ["db/*"], "secrets": [".harness/*"]})

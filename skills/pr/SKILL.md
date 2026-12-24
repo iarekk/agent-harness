@@ -7,13 +7,13 @@ You are the coordinator. Run `git`, `gh`, and the harness engine yourself. Work 
 
 ## Open the pull request
 
-1. The task must be `ready`: checks passed, review accepted, work committed. Otherwise get it there with the `harness:task` skill first.
+1. The task must be `ready`: checks passed, review accepted, acceptance passed or skipped, work committed. Otherwise get it there with the `harness:task` skill first.
 2. Push the recorded branch with `git push -u origin <branch>`. If authentication fails, ask the user to unlock their key (e.g. `!ssh-add`); never change remotes or credentials.
 3. Draft the title and body for human reviewers. The squash commit takes the PR description as its message, and that's what most readers see, so keep a full summary even though the brief and handoff are committed. You may link the committed brief by its repository-relative path (`.harness/tasks/<id>/BRIEF.md`). Use these sections:
    - **Why**: the problem or goal.
    - **What changes**: behavior and impact, not a file list.
    - **Decisions**: for each approved decision in `BRIEF.md` "Design and rollout", plus any changed later and noted in `HANDOFF.md`: what was chosen, why, and the main alternatives rejected. Keep the approved meaning; don't add decisions that nobody made. If `BRIEF.md` "Risk and approvals" records approvals, list each one here: the category, who approved it, and the note. Omit the section only when there were no decisions and no approvals.
-   - **Verification**: brief results.
+   - **Verification**: brief results, including the user acceptance outcome from `HANDOFF.md`: which scenarios passed, or that acceptance was skipped and why.
    Leave out harness internals, local paths, statuses, agent workflow, and follow-up suggestions.
 4. For feature tasks, or any task with recorded decisions or approvals, have `harness:reviewer` check the draft against `BRIEF.md`, `HANDOFF.md`, and the diff. Fix every accuracy finding before publishing.
 5. Run `gh pr create --head <branch> --base <base> --title <title> --body-file <draft>`. Use the task's `base` if it has one, or the repository default branch otherwise.
@@ -24,10 +24,12 @@ You are the coordinator. Run `git`, `gh`, and the harness engine yourself. Work 
 1. Collect everything that's open: failing checks (`gh pr checks`), reviews and comments from bots and people (`gh pr view --comments`), and unresolved review threads (`gh api graphql`, `reviewThreads` with `isResolved`).
 2. Triage each item as fix, question, or decline. Ask the user before declining a human reviewer's request or going beyond the approved brief.
 3. Run `task status in-progress`. Make the fixes, using `harness:implementer` for anything non-trivial, then run `verify --task`.
-4. For small, local fixes, passing checks are enough: move to `in-review` and note in `HANDOFF.md` that no independent review was needed. Changes to behavior, API, or scope need an independent review first (the `harness:review` skill).
+4. Move to `in-review`. For small, local fixes, passing checks are enough: note in `HANDOFF.md` that no independent review was needed. Changes to behavior, API, or scope need an independent review first (the `harness:review` skill).
 5. If a fix changes behavior, a decision, or scope, record the new decision and its reason in `BRIEF.md`, and note the fixes in `HANDOFF.md`.
-6. Commit the fixes and document updates together, run `task status ready`, push without force, then `task status in-pr`. Update the PR description with `gh pr edit --body-file` if a decision or behavior changed.
-7. Reply to each thread you handled with what changed and the commit. Resolve bot threads you fixed; leave human threads for their author to resolve.
+6. Commit the fixes and document updates together.
+7. Run acceptance per the `harness:uat` skill: rerun the scenarios the fix affects, or record a skip with a reason when none do. It records the outcome, commits the handoff, and ends at `ready`.
+8. Push without force, then run `task status in-pr`. Update the PR description with `gh pr edit --body-file` if a decision or behavior changed, or if the acceptance outcome changed (its Verification section).
+9. Reply to each thread you handled with what changed and the commit. Resolve bot threads you fixed; leave human threads for their author to resolve.
 
 ## Merge
 

@@ -7,14 +7,15 @@ You are the coordinator. Interpret the user's intent, run the engine yourself wi
 
 **Find the task.** The engine maps the current branch to its task, so `task show`, `task status <status>`, and `verify --task` need no id inside a task worktree. Elsewhere, use the task the conversation is about, or the only active one in `task list`. Ask only if it's still ambiguous.
 
-**Lifecycle:** `planned` → `in-progress` → `in-review` → `ready` → `in-pr` → `merged`, or `abandoned` from any active state. `BRIEF.md` and `HANDOFF.md` are committed on the task branch under `.harness/tasks/<id>/` and are public: no secrets, local paths, or private data. Status and evidence stay local in the primary checkout under `.harness/state/<id>/`; `task show` prints both paths.
+**Lifecycle:** `planned` → `in-progress` → `in-review` → `in-uat` → `ready` → `in-pr` → `merged`, or `abandoned` from any active state. `in-review` can't go straight to `ready`: user acceptance (`in-uat`, the `harness:uat` skill) comes between them. `BRIEF.md` and `HANDOFF.md` are committed on the task branch under `.harness/tasks/<id>/` and are public: no secrets, local paths, or private data. Status and evidence stay local in the primary checkout under `.harness/state/<id>/`; `task show` prints both paths.
 
 | User says | Outcome | Gates you handle |
 | --- | --- | --- |
-| "status", "where are we" | `task show` and a one-line summary of `HANDOFF.md` | — |
+| "status", "where are we" | `task show` and a one-line summary of `HANDOFF.md`, including the acceptance outcome | — |
 | "start", "reopen", "needs changes", "send it back" | `in-progress` | Record the reason in `HANDOFF.md` when reopening. |
-| "ready for review", "review it" | `in-review`, an independent review per the `harness:review` skill, then `ready` if it has no blocking findings | Run `verify --task` first if evidence is missing or stale. On a clean review, commit and mark `ready` without asking. |
-| "accept", "looks good", "mark it done" | `ready`: work committed on the task branch | Needs a review disposition with no open blocking findings in `HANDOFF.md`; run the review first if missing. Commit, then rerun `verify --task` if evidence is stale. |
+| "ready for review", "review it" | `in-review`, an independent review per the `harness:review` skill, then acceptance and `ready` if it has no blocking findings | Run `verify --task` first if evidence is missing or stale. On a clean review, commit and continue with the `harness:uat` skill without asking. |
+| "run acceptance", "UAT", "try it as a user" | `in-uat`, then `ready` on a pass or a skip | Follow the `harness:uat` skill. A failure returns the task to `in-progress`. |
+| "accept", "looks good", "mark it done" | `ready`: work committed on the task branch, acceptance recorded | Needs a review disposition with no open blocking findings in `HANDOFF.md` (run the review first if missing) and a current passed or skipped `task uat` result (run the `harness:uat` skill if missing). If the user accepted it themselves, note who and what they checked under `## User acceptance` and record `task uat passed`. Commit, then rerun `verify --task` if evidence is stale. |
 | "open a PR" | `in-pr` | Follow the `harness:pr` skill. |
 | "ship it", "commit, push, and merge when green" | `merged`, then cleaned up | The whole path without stopping: commit if needed, open the PR, merge when the checks allow, and clean up, all per the `harness:pr` skill. Stop only on a failing check, a blocking finding, or a requested ADR. |
 | "address the feedback", "fix the PR comments" | back to `in-pr` with fixes pushed | Follow the `harness:pr` skill. |
@@ -22,14 +23,14 @@ You are the coordinator. Interpret the user's intent, run the engine yourself wi
 | "drop it", "abandon" | `abandoned` | Record the reason. Close an open PR only if asked. |
 | "clean up", "delete merged workspaces" | finished tasks removed | From the primary checkout run `worktree clean`: worktrees, local branches, and local state of every `merged` or `abandoned` task; committed briefs and handoffs stay. It skips worktrees with uncommitted changes. Then `git pull --ff-only` if the primary checkout is clean on the default branch. Offer to delete local branches whose upstream is gone (`git branch -vv`) and that have no task state; list them first. |
 
-A task is finished at `merged`. If the user says "done" before a PR exists, move to `ready` and mention that opening a PR is next. Move through intermediate statuses when needed; for example, "accept" from `in-progress` goes through verification and review. Stop and report if a check fails or a review has blocking findings. Never edit evidence or task status by hand.
+A task is finished at `merged`. If the user says "done" before a PR exists, move to `ready` and mention that opening a PR is next. Move through intermediate statuses when needed; for example, "accept" from `in-progress` goes through verification and review. Stop and report if a check fails, a review has blocking findings, or acceptance fails. Never edit evidence or task status by hand.
 
 **High-risk approvals.** If `ready` or `in-pr` fails naming a category and paths, or a role reports an unapproved high-risk change, stop and describe it to the user. Run `task approve <category> --by "<name>" --note "<their words>"` only on the user's explicit agreement, never on your own judgment, then commit `BRIEF.md` and retry. Only the coordinator runs `task approve`.
 
 **Version gate.** When `harness.json` configures `version`, `ready` and `in-pr` fail unless the branch bumps the version by exactly one step for any change outside the exempt paths; `version check` shows the same result. Explain the failure in a line: a missing bump (bump to the level the brief states, commit, rerun `verify --task`), a skipped or backwards step, files that disagree, an unparseable version such as a pre-release suffix, or a major bump without a `major-version` approval in the brief (ask the user, as for any high-risk approval). Changing only exempt paths, such as docs and task documents, needs no bump. Never edit `exempt` or remove `version` to get past the gate without the user's agreement.
 
 **Git policy (default; the user doesn't need to restate it):**
-- Commit only to the task's recorded branch. Commit locally without asking: the brief and handoff stub when the task starts, record-only updates to them, and the work once the review has no blocking findings.
+- Commit only to the task's recorded branch. Commit locally without asking: the brief and handoff stub when the task starts, record-only updates to them (such as the acceptance result), and the work once the review has no blocking findings.
 - Push and open or update the pull request when the user asks for a PR or for feedback to be addressed.
 - Merge only on request: squash, after required checks and approvals pass, without bypassing protection.
 - Never force-push or rewrite shared branches.
