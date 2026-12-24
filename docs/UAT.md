@@ -34,7 +34,7 @@ Create the throwaway project with `mktemp -d` outside every worktree. It has no 
   python3 "$E" task status ready && python3 "$E" task status in-pr
   ```
 
-- Then: `init` writes `.harness/harness.py`, `AGENTS.md`, `docs/ARCHITECTURE.md`, `docs/adr/README.md`, and a starter `docs/UAT.md`; `doctor` exits 0; `in-review -> ready` reports `Not a valid transition`; `ready` from `in-uat` asks to record the acceptance result; `task uat skipped` without a reason exits 2; `task show` reports `"acceptance": {"outcome": "skipped", "reason": "no scenarios", "current": true}`; the task then reaches `ready` and `in-pr`.
+- Then: `init` writes `.harness/harness.py`, `AGENTS.md`, `docs/ARCHITECTURE.md`, `docs/adr/README.md`, and a starter `docs/UAT.md`; `doctor` exits 0; the new `HANDOFF.md` is exactly the four headings `## Changes and evidence`, `## Review and disposition`, `## User acceptance`, and `## Time and usage` under `# Handoff`; `in-review -> ready` reports `Not a valid transition`; `ready` from `in-uat` asks to record the acceptance result; `task uat skipped` without a reason exits 2; `task show` reports `"acceptance": {"outcome": "skipped", "reason": "no scenarios", "current": true}`; the task then reaches `ready` and `in-pr`.
 
 ### Watch a slow or hung check
 
@@ -77,6 +77,24 @@ Create the throwaway project with `mktemp -d` outside every worktree. It has no 
   ```
 
 - Then: `--time-budget 0` exits 2 with `positive integer or unlimited` and creates no `.harness/state/timed/` or `.harness/tasks/timed/`; the brief shows `## Goal and scope`, a blank line, then `- Budget: 1 minutes, unlimited tokens`; the first `task show` reports `"budget": {"minutes": 1, "tokens": null}`, a one-entry `planned` history, `"elapsed_seconds": 0` and `"over_time": false`; after the sleep it reports `elapsed_seconds` of at least 61 and `"over_time": true`; `task budget --tokens 200000` prints `- Budget: 1 minutes, 200000 tokens` and the commit reminder, and the brief has exactly one `- Budget:` line; `task budget` without flags and with `--time abc` exit 2; the over-budget task still reaches `ready`, and the last `task show` lists `planned`, `in-progress`, `in-review`, `in-uat`, `ready` in `history` with nondecreasing UTC times. For an older record, delete `history` and `budget` from `.harness/state/timed/task.json` in the primary checkout: `task show` reports `"elapsed_seconds": null` and `"budget": {"minutes": null, "tokens": null}`, and after `task status in-progress` `history` holds only that entry.
+
+### Watch an agent against its budget
+
+Run by a human in Copilot with the plugin loaded, after merge and `/skills reload`. The watchdog, the budget offer, and the 80% and 100% prompts live in skills, which only load from the plugin's checkout, and they depend on background subagents, scheduled prompts, and the session store, which exist only in an interactive Copilot session; the acceptance role can't drive them. Use the throwaway project from the first scenario, with its `check` replaced by a slow one (`"argv": ["python3", "-c", "import time; time.sleep(200)"]`, `"heartbeat_seconds": 5`) once the slow-check steps begin.
+
+- Given: Copilot started in the throwaway project's primary checkout with the harness plugin loaded, and a planner-approved `small` brief with 3 acceptance criteria.
+- When and then:
+  1. Run `/harness:start watch --track small` and answer `estimate`. The coordinator offers `1h`, `2h`, `3h`, `estimate`, a number of minutes, or `unlimited`, says tokens default to `unlimited`, and shows `Estimate: 30 minutes (10 min × 3 criteria, default rate; 0 past samples)`, or the median of past samples if 3 exist.
+  2. Answer `5` instead. `task show` reports `"budget": {"minutes": 5, "tokens": null}`, and the committed brief's first line under `## Goal and scope` is `- Budget: 5 minutes, unlimited tokens`.
+  3. Run `/harness`. The implementer starts in the background. By about 4 minutes of active time the coordinator warns `Time: 4 of 5 minutes (80%)`, once.
+  4. At 5 minutes it asks the agent to wrap up and offers extend, let it finish, or stop. Answer "give it another 10 minutes". The task branch gains a commit `Budget: 15 minutes, unlimited tokens` that changes only `BRIEF.md`, and the 80% warning comes again at 12 minutes.
+  5. While `verify --task` runs the slow check (the 100% prompt may come again during steps 5–7 as the budget runs out; answer it as you like), the coordinator wakes about every 120 s instead of 600 s.
+  6. Force-stop that `verify` process (SIGKILL) from another terminal. Within a wake the coordinator reports a suspected stall under rule (b), with the stale `progress` readings, and offers to wait, nudge, or stop. Nothing is stopped until you say so.
+  7. Give the slow check `"timeout_seconds": 10`. The implementer reruns `verify --task` once after the first timeout, then stops and reports the check's name, elapsed time, quiet time and load, and that it didn't retry again; `timeout_seconds` is still 10, and the implementer left `harness.json` as you set it.
+  8. Say "drop it". The task becomes `abandoned` and no further wakes arrive in the next 15 minutes.
+  9. In a second task taken to `ready`, the handoff ends with a filled-in `## Time and usage`: `- Track:`, `- Elapsed: <M> minutes`, `- Tokens: about <N> (approximate)` or `- Tokens: unknown`, `- Budget:` matching the brief, and `- Overruns:` listing that task's 100% outcomes, or `none`.
+
+Before merge, acceptance records this scenario as skipped with that reason; the user runs it after merge and notes the result in the handoff or the pull request.
 
 ### Upgrade an older adoption
 

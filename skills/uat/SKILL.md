@@ -10,6 +10,18 @@ You are the coordinator. Run the engine yourself from the task worktree with `py
 3. **Record it in the handoff.** Under `## User acceptance` in `HANDOFF.md`, write the outcome, each criterion's result and observation, who accepted it (the acceptance role or a named person), and for a skip the reason. Summarize artifacts; don't paste local paths or private data, since the handoff is public.
 4. **Record it in the engine** with `task uat passed`, `task uat failed --reason "<failing criteria>"`, or `task uat skipped --reason "<why>"`. It refuses if project files changed since verification, including untracked files created during acceptance; remove them, or return to `in-progress` if a product change is needed. Never edit product code or tests to make acceptance pass.
 5. **On fail**, run `task status in-progress`, fix the work, and go through verification, review, and acceptance again. Bring failures that question the brief to the user.
-6. **On pass or skip**, commit the handoff (it doesn't make evidence or the acceptance result stale) and run `task status ready`. It refuses a missing, failed, or stale result.
+6. **On pass or skip**, fill in `## Time and usage` in `HANDOFF.md` (format below), commit the handoff (it doesn't make evidence or the acceptance result stale) and run `task status ready`. It refuses a missing, failed, or stale result.
+
+**Time and usage.** Before `task status ready`, write this section in exactly this format; later budget estimates parse it. Take elapsed time from `task show` and tokens from the session store as the `harness` skill's watchdog describes.
+
+```
+- Track: <small|feature>, <n> acceptance criteria
+- Elapsed: <round(elapsed_seconds/60)> minutes
+- Tokens: about <N> (approximate)
+- Budget: <the brief's Budget line, without "- Budget: ">
+- Overruns: none
+```
+
+Write `- Tokens: unknown` when usage can't be read, `- Elapsed: unknown` when `elapsed_seconds` is `null`, and list each 100% outcome instead of `none`, separated by `; `, for example `time 120 -> 180 minutes at 121 minutes (extended)`.
 
 Skip with a reason when `docs/UAT.md` has no scenarios that touch the change, or for small PR fixes whose behavior no scenario covers. For small PR fixes otherwise, rerun only the affected scenarios. When acceptance shows a user-visible capability with no scenario, suggest adding one to `docs/UAT.md`, and promoting a stable, cheap scenario into an automated check in `harness.json`. The pull request's Verification section states the acceptance outcome, including a skip and its reason.

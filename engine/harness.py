@@ -19,7 +19,7 @@ import threading
 import time
 
 
-VERSION = "0.10.0"
+VERSION = "0.11.0"
 SOURCE = Path(__file__).resolve()
 ENGINE = ".harness/harness.py"
 CONFIG = "harness.json"
@@ -84,6 +84,9 @@ CATEGORIES = ("auth", "payments", "data-deletion", "secrets", "migrations", "pro
 RISK_HEADING = "## Risk and approvals"
 GOAL_HEADING = "## Goal and scope"
 BUDGET_PREFIX = "- Budget: "
+# The coordinator fills in "## Time and usage" in a fixed format; later estimates parse it.
+HANDOFF_STUB = (b"# Handoff\n\n## Changes and evidence\n\n## Review and disposition\n\n## User acceptance\n\n"
+                b"## Time and usage\n")
 # Statuses whose time counts towards a task's elapsed time; the others mostly wait on people or CI.
 TIMED = ("in-progress", "in-review", "in-uat")
 UNLIMITED = "unlimited"
@@ -497,7 +500,7 @@ def task_new(root, args):
     goal = f"{GOAL_HEADING}\n\n" + (f"{budget_line(budget)}\n\n" if budgeted else "")
     documents.mkdir(parents=True)
     write(documents / "BRIEF.md", ("# Brief\n\n" + goal + "## Acceptance criteria\n" + risk + design).encode())
-    write(documents / "HANDOFF.md", b"# Handoff\n\n## Changes and evidence\n\n## Review and disposition\n\n## User acceptance\n")
+    write(documents / "HANDOFF.md", HANDOFF_STUB)
     print(documents)
 
 
