@@ -28,6 +28,7 @@ You are the coordinator. Run every command yourself. This skill is idempotent: o
 | `[ci]` no required status checks, workflows present | Explain that checks then don't gate merges and auto-merge won't wait for them. Find the check names from a recent default-branch run (`gh api repos/<owner>/<repo>/commits/<sha>/check-runs`). With approval, add a `required_status_checks` rule with those contexts to the default-branch ruleset (`gh api -X PUT repos/<owner>/<repo>/rulesets/<id>`, keeping the existing rules). |
 | `[ci]` no required status checks, no workflows | Explain that "checks are green" then means local checks only. Offer to add a CI workflow running the project's checks and require it as above; do it only on request. |
 | Check tool missing | Report it; install only if the user asks. |
+| `[version]` not configured | Advisory. Ask whether the project should require a version bump per change. If yes, add `version` to `harness.json` with the file and pattern for its stack (see `docs/ADOPTING.md` in the shared repository); if the version comes from tags or the project isn't versioned, set `"version": false`. |
 | Default branch `NOT protected` | Explain the risk. With the user's approval, add a ruleset with `gh api`: require a pull request, squash merge only, block force pushes and deletion, no bypass actors. |
 | `docs/ARCHITECTURE.md` still the placeholder | Offer to fill in the architecture map from the code. |
 

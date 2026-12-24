@@ -26,6 +26,8 @@ A task is finished at `merged`. If the user says "done" before a PR exists, move
 
 **High-risk approvals.** If `ready` or `in-pr` fails naming a category and paths, or a role reports an unapproved high-risk change, stop and describe it to the user. Run `task approve <category> --by "<name>" --note "<their words>"` only on the user's explicit agreement, never on your own judgment, then commit `BRIEF.md` and retry. Only the coordinator runs `task approve`.
 
+**Version gate.** When `harness.json` configures `version`, `ready` and `in-pr` fail unless the branch bumps the version by exactly one step for any change outside the exempt paths; `version check` shows the same result. Explain the failure in a line: a missing bump (bump to the level the brief states, commit, rerun `verify --task`), a skipped or backwards step, files that disagree, an unparseable version such as a pre-release suffix, or a major bump without a `major-version` approval in the brief (ask the user, as for any high-risk approval). Changing only exempt paths, such as docs and task documents, needs no bump. Never edit `exempt` or remove `version` to get past the gate without the user's agreement.
+
 **Git policy (default; the user doesn't need to restate it):**
 - Commit only to the task's recorded branch. Commit locally without asking: the brief and handoff stub when the task starts, record-only updates to them, and the work once the review has no blocking findings.
 - Push and open or update the pull request when the user asks for a PR or for feedback to be addressed.

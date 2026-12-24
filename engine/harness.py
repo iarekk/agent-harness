@@ -16,7 +16,7 @@ import sys
 import tempfile
 
 
-VERSION = "0.6.0"
+VERSION = "0.7.0"
 SOURCE = Path(__file__).resolve()
 ENGINE = ".harness/harness.py"
 CONFIG = "harness.json"
@@ -41,6 +41,9 @@ GUIDANCE = """{begin}
   major-version) need the user's explicit agreement, recorded in the brief's "Risk and approvals"
   section with `task approve` before the work. Paths configured under `approvals` in `harness.json`
   block `ready` and `in-pr` until the committed brief records an approval for their category.
+- When `harness.json` configures `version`, `ready` and `in-pr` (and CI, via `version check`) require
+  exactly one version step for any change outside the exempt paths; a major step also needs a
+  `major-version` approval in a task brief changed on the branch. The brief states the planned level.
 - Git policy (default; users need not restate it): commit task work only to the task's recorded
   branch, locally and without asking: the brief when the task starts, the work once the independent
   review has no blocking findings. Push it and open or update its pull request when the user asks for a PR or for PR feedback
@@ -70,10 +73,18 @@ SLUG = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 CATEGORIES = ("auth", "payments", "data-deletion", "secrets", "migrations", "production-config", "major-version")
 RISK_HEADING = "## Risk and approvals"
 APPROVAL = re.compile(r"- Approved: ([a-z-]+) by \S.* on \d{4}-\d{2}-\d{2}(?:: .*)?")
+VERSION_EXEMPT = [".harness/**", CONFIG, "AGENTS.md", "docs/**", "*.md"]
+# Number of numeric components, and how many leading components form the major part.
+SCHEMES = {"semver": (3, 1), "pvp": (4, 2)}
+LEVELS = {"semver": ("major", "minor", "patch"), "pvp": ("major", "major", "minor", "patch")}
 
 
 class HarnessError(Exception):
     pass
+
+
+class VersionGateError(HarnessError):
+    """The branch's version bump fails the gate; version check exits 1 on it."""
 
 
 def git(cwd, *args):
@@ -168,6 +179,7 @@ def checks(root):
         result.append((name, argv, timeout))
         seen.add(name)
     approval_rules(config)
+    version_config(config)
     return result
 
 
@@ -182,6 +194,49 @@ def approval_rules(config):
         if not isinstance(globs, list) or not all(isinstance(glob, str) and glob for glob in globs):
             raise HarnessError(f"{CONFIG}: approvals {category} must be a list of path glob strings")
     return rules
+
+
+def matches(path, globs):
+    """The glob matching shared by the approvals and version configs: fnmatchcase, so * also matches /."""
+    return any(fnmatchcase(path, glob) for glob in globs)
+
+
+def version_config(config):
+    """The version gate settings: None if absent, False if opted out, else {files, scheme, exempt}."""
+    if "version" not in config:
+        return None
+    value = config["version"]
+    if value is False:
+        return False
+    if not isinstance(value, dict) or set(value) - {"files", "scheme", "exempt"}:
+        raise HarnessError(f"{CONFIG}: version must be false or an object with files, and optionally scheme and exempt")
+    files = value.get("files")
+    if not isinstance(files, list) or not files:
+        raise HarnessError(f"{CONFIG}: version files must be a nonempty list of {{path, pattern}} objects")
+    parsed = []
+    for entry in files:
+        if not isinstance(entry, dict) or set(entry) != {"path", "pattern"}:
+            raise HarnessError(f"{CONFIG}: each version file must be an object with exactly path and pattern")
+        path, pattern = entry["path"], entry["pattern"]
+        if (not isinstance(path, str) or not path or path.startswith("/") or "\\" in path or "\0" in path
+                or any(part in ("", ".", "..") for part in path.split("/"))):
+            raise HarnessError(f"{CONFIG}: version file path {path!r} must be a relative path inside the repository")
+        if not isinstance(pattern, str):
+            raise HarnessError(f"{CONFIG}: version pattern for {path} must be a string")
+        try:
+            regex = re.compile(pattern, re.MULTILINE)
+        except re.error as error:
+            raise HarnessError(f"{CONFIG}: version pattern for {path} is invalid: {error}") from error
+        if regex.groups != 1:
+            raise HarnessError(f"{CONFIG}: version pattern for {path} must have exactly one capture group")
+        parsed.append((path, regex))
+    scheme = value.get("scheme", "semver")
+    if scheme not in SCHEMES:
+        raise HarnessError(f"{CONFIG}: version scheme must be one of {', '.join(SCHEMES)}")
+    exempt = value.get("exempt", VERSION_EXEMPT)
+    if not isinstance(exempt, list) or not all(isinstance(glob, str) and glob for glob in exempt):
+        raise HarnessError(f"{CONFIG}: version exempt must be a list of path glob strings")
+    return {"files": parsed, "scheme": scheme, "exempt": exempt}
 
 
 def managed_agents(path):
@@ -448,6 +503,28 @@ def approval_base(root, task):
     return None
 
 
+def change_base(root, task, ref=None):
+    """(name, merge-base commit) that the branch's changes are measured from, or None if no base resolves.
+
+    An explicit ref must resolve; otherwise the task's base resolution applies (task may be {} for no task).
+    """
+    if ref:
+        commit = run_quiet(root, "git", "rev-parse", "--verify", "--quiet", "--end-of-options", ref + "^{commit}")
+        if not commit:
+            raise HarnessError(f"Cannot resolve {ref}; fetch it first")
+        base = ref, commit
+    else:
+        base = approval_base(root, task)
+        if base is None:
+            return None
+    return base[0], git(root, "merge-base", base[1], "HEAD").strip().decode("ascii")
+
+
+def changed_paths(root, fork):
+    return [os.fsdecode(path) for path in
+            git(root, "diff", "--name-only", "--no-renames", "-z", fork, "HEAD").split(b"\0") if path]
+
+
 def base_approval_rules(root, fork):
     """The approvals config at the merge-base; absent or invalid there adds no rules."""
     try:
@@ -464,14 +541,13 @@ def require_approvals(root, ident, task):
     """
     config = project_path(root, CONFIG)
     branch_rules = approval_rules(read_json(config)) if config.exists() else {}
-    base = approval_base(root, task)
+    base = change_base(root, task)
     if base is None:
         if branch_rules:
             raise HarnessError("Cannot find the task's base or the default branch to check approvals; "
                                "fetch origin or create the base branch locally")
         return
-    name, commit = base
-    fork = git(root, "merge-base", commit, "HEAD").strip().decode("ascii")
+    name, fork = base
     rules = {}
     for source in (base_approval_rules(root, fork), branch_rules):
         for category, globs in source.items():
@@ -479,9 +555,7 @@ def require_approvals(root, ident, task):
             merged += [glob for glob in globs if glob not in merged]
     if not rules:
         return
-    changed = [os.fsdecode(path) for path in
-               git(root, "diff", "--name-only", "--no-renames", "-z", fork, "HEAD").split(b"\0") if path]
-    changed = [path for path in changed if not path.startswith(f"{RECORDS}/")]
+    changed = [path for path in changed_paths(root, fork) if not path.startswith(f"{RECORDS}/")]
     try:
         brief = git(root, "show", f"HEAD:{RECORDS}/{ident}/BRIEF.md").decode("utf-8")
     except HarnessError:
@@ -489,13 +563,151 @@ def require_approvals(root, ident, task):
     approved = approved_categories(brief)
     missing = []
     for category, globs in rules.items():
-        paths = [path for path in changed if any(fnmatchcase(path, glob) for glob in globs)]
+        paths = [path for path in changed if matches(path, globs)]
         if paths and category not in approved:
             missing.append(f"{category} ({', '.join(paths)})")
     if missing:
         raise HarnessError(f"Changes since {name} need a recorded approval in the committed brief: "
                            f"{'; '.join(missing)}. Get the user's explicit agreement, run task approve, "
                            "and commit the brief")
+
+
+def parse_version(text, scheme):
+    """The numeric components of a plain version, or None; pre-release and build suffixes don't parse."""
+    width = SCHEMES[scheme][0]
+    if not re.fullmatch(r"(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){%d}" % (width - 1), text):
+        return None
+    return [int(part) for part in text.split(".")]
+
+
+def plain_version(text, scheme):
+    parts = parse_version(text, scheme)
+    if parts is None:
+        raise VersionGateError(f"{text} is not a plain {scheme} version "
+                               f"({SCHEMES[scheme][0]} numbers; pre-release and build suffixes aren't supported)")
+    return parts
+
+
+def version_steps(parts, scheme):
+    """Each single-step successor of a version, mapped to its level."""
+    return {".".join(map(str, parts[:index] + [parts[index] + 1] + [0] * (len(parts) - index - 1))): level
+            for index, level in enumerate(LEVELS[scheme])}
+
+
+def single_version(found, label):
+    """The one version that every (path, text) source yields; raise if any is missing or they disagree."""
+    versions = {}
+    for path, regex, text in found:
+        if text is None:
+            raise VersionGateError(f"Cannot read version file {path} {label}")
+        match = regex.search(text)
+        if not match or not match[1]:
+            raise VersionGateError(f"No version matching {regex.pattern} in {path} {label}")
+        versions[path] = match[1]
+    if len(set(versions.values())) > 1:
+        raise VersionGateError(f"Version files disagree {label}: "
+                               + ", ".join(f"{path} {version}" for path, version in versions.items()))
+    return next(iter(versions.values()))
+
+
+def versions_at(root, files, revision, label, skip_absent=False):
+    """The single version the files yield at a revision; with skip_absent, files absent there are left out
+    and None means none exist."""
+    found = []
+    for path, regex in files:
+        if skip_absent and run_quiet(root, "git", "cat-file", "-e", f"{revision}:{path}") is None:
+            continue
+        try:
+            text = git(root, "show", f"{revision}:{path}").decode("utf-8")
+        except (HarnessError, UnicodeError):
+            text = None
+        found.append((path, regex, text))
+    return single_version(found, label) if found else None
+
+
+def project_version_config(root):
+    config = project_path(root, CONFIG)
+    return version_config(read_json(config)) if config.exists() else None
+
+
+def committed_version_config(root):
+    """The version settings from HEAD's harness.json when it's committed, else from the working tree."""
+    if run_quiet(root, "git", "cat-file", "-e", f"HEAD:{CONFIG}") is None:
+        return project_version_config(root)
+    try:
+        config = json.loads(git(root, "show", f"HEAD:{CONFIG}").decode("utf-8"))
+    except (ValueError, UnicodeError) as error:
+        raise HarnessError(f"Cannot read {CONFIG} at HEAD: {error}") from error
+    if not isinstance(config, dict):
+        raise HarnessError(f"{CONFIG} at HEAD must contain a JSON object")
+    return version_config(config)
+
+
+def version_gate(root, task, ref=None):
+    """Summarize the branch's version bump, or raise VersionGateError; None/False when not configured/opted out.
+
+    Changes outside the exempt globs and task documents since the merge-base need exactly one version step;
+    a major step also needs a major-version approval in a task brief changed on the branch. The settings come
+    from the committed harness.json, so uncommitted edits can't change the gate's outcome.
+    """
+    settings = committed_version_config(root)
+    if not settings:
+        return settings
+    base = change_base(root, task, ref)
+    if base is None:
+        raise VersionGateError("Cannot find the task's base or the default branch to check the version; "
+                               "fetch origin, create the base branch locally, or pass --base")
+    name, fork = base
+    changed = changed_paths(root, fork)
+    relevant = [path for path in changed
+                if not path.startswith(f"{RECORDS}/") and not matches(path, settings["exempt"])]
+    if not relevant:
+        return f"Only exempt paths changed since {name}; no bump required"
+    files, scheme = settings["files"], settings["scheme"]
+    new = versions_at(root, files, "HEAD", "at HEAD")
+    old = versions_at(root, files, fork, f"at the merge-base with {name}", skip_absent=True)
+    if old is None:
+        plain_version(new, scheme)
+        return f"Version {new}; no base version at the merge-base with {name} to compare"
+    if new == old:
+        raise VersionGateError(f"Changes since {name} need a version bump from {old}: {', '.join(relevant)}")
+    steps = version_steps(plain_version(old, scheme), scheme)
+    plain_version(new, scheme)
+    if new not in steps:
+        raise VersionGateError(f"{old} -> {new} is not a single step; expected one of {', '.join(steps)}")
+    if steps[new] == "major":
+        briefs = [path for path in changed if re.fullmatch(re.escape(RECORDS) + r"/[^/]+/BRIEF\.md", path)]
+        approved = False
+        for path in briefs:
+            try:
+                approved |= "major-version" in approved_categories(git(root, "show", f"HEAD:{path}").decode("utf-8"))
+            except (HarnessError, UnicodeError):
+                pass
+        if not approved:
+            raise VersionGateError(f"{old} -> {new} is a major bump; it needs a major-version approval "
+                                   f"(- Approved: major-version by ...) in the Risk and approvals section of a "
+                                   f"{RECORDS}/<id>/BRIEF.md changed since {name}")
+    return f"Version {old} -> {new} ({steps[new]}) since {name}"
+
+
+def version_command(root, args):
+    if args.action is None:
+        print(VERSION)
+        return 0
+    task = {}
+    if not args.base:
+        try:
+            task = read_task(root, current_task(root))
+        except HarnessError:
+            task = {}
+    try:
+        result = version_gate(root, task, args.base)
+    except VersionGateError as error:
+        print(f"harness: {error}", file=sys.stderr)
+        return 1
+    print({None: f"No version gate configured in {CONFIG}", False: f"Version gate opted out in {CONFIG}"}
+          .get(result, result))
+    return 0
 
 
 def require_task_branch(root, ident):
@@ -554,6 +766,7 @@ def task_status(root, args):
         raise HarnessError(f"Commit the task work on {task['branch']} first")
     if new in NEEDS_COMMIT:
         require_approvals(root, args.id, task)
+        version_gate(root, task)
     if new in NEEDS_EVIDENCE:
         evidence = task_dir(root, args.id) / "evidence.json"
         if not evidence.exists():
@@ -775,6 +988,24 @@ def doctor(root, _args):
         report("config", CONFIG, f"{len(configured)} check(s)")
     except HarnessError as error:
         report("config", CONFIG, f"invalid or missing ({error})", ok=False)
+    try:
+        settings = project_version_config(root)
+        if settings is None:
+            report("version", f"{CONFIG} version", 'not configured; configure it to gate version bumps, '
+                   'or set "version": false to opt out')
+        elif settings is False:
+            report("version", f"{CONFIG} version", "opted out")
+        else:
+            found = []
+            for path, regex in settings["files"]:
+                try:
+                    found.append((path, regex, project_path(root, path).read_bytes().decode("utf-8")))
+                except (OSError, UnicodeError):
+                    found.append((path, regex, None))
+            current = single_version(found, "in the working tree")
+            report("version", ", ".join(path for path, _ in settings["files"]), f"{current} ({settings['scheme']})")
+    except HarnessError as error:
+        report("version", f"{CONFIG} version", f"invalid ({error})", ok=False)
     if SOURCE != root / "engine/harness.py":
         agents = project_path(root, "AGENTS.md")
         try:
@@ -917,7 +1148,11 @@ def parser():
     command(commands, "doctor", doctor, "check whether verification tools are available")
     command(commands, "verify", verify, "run project checks").add_argument(
         "--task", type=slug, nargs="?", const=CURRENT, help="record evidence for a task (default: the current task branch)")
-    command(commands, "version", lambda _root, _args: print(VERSION), "print engine version")
+    version = command(commands, "version", version_command, "print the engine version, or check the project's bump")
+    version.set_defaults(action=None)
+    check = version.add_subparsers(dest="action").add_parser(
+        "check", help="check that changes since the base have exactly one version step (exit 1 if not)")
+    check.add_argument("--base", help="ref to compare with (default: the current task's base, else the default branch)")
 
     tasks = commands.add_parser("task", help="manage task records").add_subparsers(required=True)
     new = command(tasks, "new", task_new, "create a task record", ident=True)
@@ -957,7 +1192,7 @@ def parser():
 def main():
     args = parser().parse_args()
     try:
-        return args.handler(None if args.command == "version" else repo_root(), args) or 0
+        return args.handler(None if args.command == "version" and args.action is None else repo_root(), args) or 0
     except (HarnessError, OSError, UnicodeError) as error:
         print(f"harness: {error}", file=sys.stderr)
         return 2

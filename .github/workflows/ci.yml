@@ -33,16 +33,38 @@ jobs:
       # Equivalent to the `test` check in harness.json.
       - run: python -m unittest discover -s tests
 
+  # Changes outside the exempt paths need exactly one version step (ADR 0007).
+  version:
+    name: version
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # Full history, so the merge-base with the base branch is available.
+          fetch-depth: 0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.x"
+      # The base branch goes through the environment rather than into the script text.
+      - env:
+          BASE: ${{ github.base_ref }}
+        run: python3 engine/harness.py version check --base "origin/$BASE"
+
   # The single stable check name for the "main" ruleset to require.
   tests:
     name: tests
-    needs: unittest
+    needs: [unittest, version]
     if: always()
     runs-on: ubuntu-latest
     steps:
-      - name: Require every matrix leg to succeed
+      - name: Require every matrix leg and, on pull requests, the version check to succeed
         env:
           RESULT: ${{ needs.unittest.result }}
+          VERSION_RESULT: ${{ needs.version.result }}
+          EVENT: ${{ github.event_name }}
         run: |
-          echo "unittest result: $RESULT"
+          echo "unittest result: $RESULT; version result: $VERSION_RESULT"
           test "$RESULT" = success
+          if [ "$EVENT" = pull_request ]; then test "$VERSION_RESULT" = success; fi

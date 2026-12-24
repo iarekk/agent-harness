@@ -3,5 +3,12 @@
   "profile": "python",
   "checks": [
     { "name": "test", "argv": ["python3", "-m", "unittest", "discover", "-s", "tests"] }
-  ]
+  ],
+  "version": {
+    "files": [
+      { "path": "engine/harness.py", "pattern": "^VERSION = \"([^\"]+)\"$" },
+      { "path": "plugin.json", "pattern": "\"version\": \"([^\"]+)\"" }
+    ],
+    "exempt": [".harness/**", "harness.json", "AGENTS.md", "docs/**", "README.md"]
+  }
 }
