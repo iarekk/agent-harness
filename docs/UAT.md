@@ -36,6 +36,23 @@ Create the throwaway project with `mktemp -d` outside every worktree. It has no 
 
 - Then: `init` writes `.harness/harness.py`, `AGENTS.md`, `docs/ARCHITECTURE.md`, `docs/adr/README.md`, and a starter `docs/UAT.md`; `doctor` exits 0; `in-review -> ready` reports `Not a valid transition`; `ready` from `in-uat` asks to record the acceptance result; `task uat skipped` without a reason exits 2; `task show` reports `"acceptance": {"outcome": "skipped", "reason": "no scenarios", "current": true}`; the task then reaches `ready` and `in-pr`.
 
+### Watch a slow or hung check
+
+- Given: the adopted project from the first scenario, in the `demo` task's worktree with the task back in `in-progress` (`task status in-progress`).
+- When:
+
+  ```sh
+  printf '{"schema": 1, "heartbeat_seconds": 1, "checks": [{"name": "slow", "argv": ["python3", "-c", "import sys, time; sys.stdout.write(\\".\\"); sys.stdout.flush(); time.sleep(3)"]}]}\n' > harness.json
+  python3 "$E" verify --task & sleep 1.5; python3 "$E" task show; wait
+  printf '{"schema": 1, "checks": [{"name": "hang", "timeout_seconds": 1, "argv": ["sh", "-c", "sleep 30 & echo $! > local.pid; wait"]}]}\n' > harness.json
+  python3 "$E" verify; ps -p "$(cat local.pid)"   # expect: verify exits 1, ps finds no process
+  printf '{"schema": 1, "heartbeat_seconds": 0, "checks": [{"name": "c", "argv": ["true"]}]}\n' > harness.json
+  python3 "$E" verify; python3 "$E" doctor      # expect: exit 2, then exit 1
+  git checkout harness.json && rm -f local.pid
+  ```
+
+- Then: the `.` appears before the slow check ends; `verify` prints at least two `[slow] still running: ...s elapsed, quiet ...s, load ... on ... CPUs` lines and `[slow] PASS`; `task show` during the run reports `"progress"` with `"check": "slow"` and `"stale": false`; the hung check prints `[hang] timed out after 1s:` with elapsed time, quiet time, and load, then `[hang] FAIL (124)`, and its background `sleep` is gone; `heartbeat_seconds: 0` makes `verify` and `doctor` report `heartbeat_seconds must be a positive integer`. For a stale record, give the slow check a 30-second sleep, start `verify --task` in the background, force-kill the `verify` process (SIGKILL), stop the orphaned check, wait four seconds, and run `task show`: it reports `"stale": true`.
+
 ### Upgrade an older adoption
 
 - Given: a project adopted with the previous engine release (or with `docs/UAT.md` deleted and committed), and no active task.

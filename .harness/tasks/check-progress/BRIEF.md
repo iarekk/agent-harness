@@ -33,3 +33,4 @@ None.
 - **The engine doesn't stop a check for being quiet.** Why: some checks are quiet for minutes by design, and a starved machine looks like a hang; the engine reports quiet time and load and leaves the decision to the coordinator. Rejected: an optional idle timeout, for now.
 - **Progress lives in `evidence.json`**, which only `verify` writes. Rejected: a separate progress file.
 - **Version 0.9.0** for engine and plugin.
+- **Checks run with `PYTHONUNBUFFERED=1`** unless the environment already sets it (added after review; approved by the coordinator). Why: piped Python output is block-buffered, which overstated quiet time and lost output on timeout. Users can override it by setting the variable themselves.

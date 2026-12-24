@@ -13,6 +13,8 @@ Treat profiles as starting points. Elixir starts with `mix format --check-format
 
 `harness.json` contains a `schema` (currently `1`), a descriptive `profile`, and an ordered array of checks. Each check has a unique `name`, an `argv` array, and an optional `timeout_seconds` (default 300 per check). Commands run from the project root, without a shell. Use a checked-in project script for compound work; don't put secrets in command arguments. Verification refuses an empty list.
 
+While a check runs, `verify` prints a `still running` line to stderr every `heartbeat_seconds` (an optional top-level positive integer, default 30) with the elapsed time, how long the check has printed nothing, and the machine's load, and `task show` reports the running check from another shell. The engine never stops a check for being quiet; only `timeout_seconds` does, and then it stops everything the check started. Checks write to pipes rather than a terminal, so some drop colours. The engine sets `PYTHONUNBUFFERED=1` for checks so Python output appears as it happens; set `PYTHONUNBUFFERED` in your environment to override it.
+
 ```json
 {
   "schema": 1,
