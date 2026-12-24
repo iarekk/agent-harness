@@ -53,3 +53,5 @@ Remaining risks and notes:
 - Review: no blocking findings. Requested fix, done: with a time budget but no history (`elapsed_seconds: null`), `task show` reports `"over_time": null` instead of `false`. There is a test for it, and `ARCHITECTURE.md` describes it.
 
 ## User acceptance
+
+Passed. The lifecycle regression and "Budget a task and watch its active time" scenarios were run with the branch engine (0.10.0) in a throwaway project. `--time-budget 0` exits 2 and creates nothing. The brief gets `- Budget: 1 minutes, unlimited tokens` under `## Goal and scope`. `task show` reports elapsed 0 and `over_time` false, then 62 seconds and `over_time` true after a 61-second sleep. `task budget --tokens 200000` rewrites the single budget line and prints the commit reminder; no flags or `--time abc` exit 2. The over-budget task still reaches `ready` with a nondecreasing five-entry history. An older record without `history` or `budget` shows `elapsed_seconds: null` and a null budget, and starts its history at its next transition. `version check`: 0.9.0 -> 0.10.0 (minor). Python 3.10 is covered by the required CI matrix.
