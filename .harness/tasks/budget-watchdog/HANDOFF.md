@@ -67,4 +67,12 @@ The independent review found no blocking findings. The non-blocking findings and
 
 ## User acceptance
 
+Passed for everything that can run before merge. On the committed branch, in a throwaway project: `task new` wrote the exact handoff stub ending in `## Time and usage`, and filling in and committing that section kept evidence current. A task opened with `--time-budget 120 --token-budget unlimited` (the `2h` choice) showed `"budget": {"minutes": 120, "tokens": null}` and the brief line `- Budget: 120 minutes, unlimited tokens`. The lifecycle scenario passed as a regression. Criteria 2 and 4–12 were checked by reading the skills, agents and docs as an adopter would. `version check` reports 0.10.0 -> 0.11.0 (minor); Python 3.10 is covered by the required CI matrix. The human scenario "Watch an agent against its budget" was not run: the plugin loads skills from the primary checkout, so it runs after merge and `/skills reload`.
+
 ## Time and usage
+
+- Track: feature, 13 acceptance criteria
+- Elapsed: 16 minutes
+- Tokens: about 4,765,000 (approximate)
+- Budget: 210 minutes, unlimited tokens
+- Overruns: none
