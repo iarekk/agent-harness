@@ -49,3 +49,4 @@ Independent acceptance run (separate from the implementer, after the independent
 - Non-blocking, fixed: `doctor` treats a missing `docs/UAT.md` as advisory while the engine is outdated; the PR feedback steps run fix, verify, review, document updates, commit, acceptance, push; the starter `docs/UAT.md` says to remove its placeholder line; the acceptance role is given the state path for artifacts; README and the managed `AGENTS.md` block mention acceptance and committing the handoff after it.
 - Accepted as is: once a task is `ready`, the acceptance result isn't rechecked at `in-pr`; the skills send every change back through `in-progress`.
 
+- Pull request: https://github.com/iarekk/agent-harness/pull/11
