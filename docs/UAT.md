@@ -53,6 +53,31 @@ Create the throwaway project with `mktemp -d` outside every worktree. It has no 
 
 - Then: the `.` appears before the slow check ends; `verify` prints at least two `[slow] still running: ...s elapsed, quiet ...s, load ... on ... CPUs` lines and `[slow] PASS`; `task show` during the run reports `"progress"` with `"check": "slow"` and `"stale": false`; the hung check prints `[hang] timed out after 1s:` with elapsed time, quiet time, and load, then `[hang] FAIL (124)`, and its background `sleep` is gone; `heartbeat_seconds: 0` makes `verify` and `doctor` report `heartbeat_seconds must be a positive integer`. For a stale record, give the slow check a 30-second sleep, start `verify --task` in the background, force-kill the `verify` process (SIGKILL), stop the orphaned check, wait four seconds, and run `task show`: it reports `"stale": true`.
 
+### Budget a task and watch its active time
+
+- Given: the adopted project from the first scenario, `project` set to its primary checkout, and `E` set to the engine under test.
+- When:
+
+  ```sh
+  cd "$project" && tree=$(python3 "$E" worktree new timed) && cd "$tree"
+  python3 "$E" task new timed --title Timed --time-budget 0      # expect: exit 2, nothing created
+  docs=$(python3 "$E" task new timed --title Timed --time-budget 1)
+  grep -A2 '## Goal and scope' "$docs/BRIEF.md"
+  git add "$docs" && git commit -qm "Brief: timed"
+  python3 "$E" task show                                         # expect: elapsed_seconds 0, over_time false
+  python3 "$E" task status in-progress && sleep 61
+  python3 "$E" task show
+  python3 "$E" task budget --tokens 200000 && grep -c -- '- Budget:' "$docs/BRIEF.md"
+  python3 "$E" task budget                                       # expect: exit 2
+  python3 "$E" task budget --time abc                            # expect: exit 2
+  python3 "$E" verify --task && python3 "$E" task status in-review
+  git commit -qam "Record the budget" && python3 "$E" task status in-uat
+  python3 "$E" task uat skipped --reason "budget scenario" && python3 "$E" task status ready
+  python3 "$E" task show
+  ```
+
+- Then: `--time-budget 0` exits 2 with `positive integer or unlimited` and creates no `.harness/state/timed/` or `.harness/tasks/timed/`; the brief shows `## Goal and scope`, a blank line, then `- Budget: 1 minutes, unlimited tokens`; the first `task show` reports `"budget": {"minutes": 1, "tokens": null}`, a one-entry `planned` history, `"elapsed_seconds": 0` and `"over_time": false`; after the sleep it reports `elapsed_seconds` of at least 61 and `"over_time": true`; `task budget --tokens 200000` prints `- Budget: 1 minutes, 200000 tokens` and the commit reminder, and the brief has exactly one `- Budget:` line; `task budget` without flags and with `--time abc` exit 2; the over-budget task still reaches `ready`, and the last `task show` lists `planned`, `in-progress`, `in-review`, `in-uat`, `ready` in `history` with nondecreasing UTC times. For an older record, delete `history` and `budget` from `.harness/state/timed/task.json` in the primary checkout: `task show` reports `"elapsed_seconds": null` and `"budget": {"minutes": null, "tokens": null}`, and after `task status in-progress` `history` holds only that entry.
+
 ### Upgrade an older adoption
 
 - Given: a project adopted with the previous engine release (or with `docs/UAT.md` deleted and committed), and no active task.

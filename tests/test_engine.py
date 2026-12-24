@@ -878,6 +878,177 @@ class HarnessTest(unittest.TestCase):
         (tree / "sample").chmod(0o755)
         self.assertIn("stale", self.cli("task", "status", "sample-task", "in-review", cwd=tree, code=2))
 
+    def state(self, ident="sample-task"):
+        return self.repo / ".harness/state" / ident / "task.json"
+
+    def edit_record(self, ident="sample-task", **changes):
+        """Rewrite fields of a task record; a value of None removes the field."""
+        path = self.state(ident)
+        record = json.loads(path.read_text())
+        for key, value in changes.items():
+            if value is None:
+                record.pop(key, None)
+            else:
+                record[key] = value
+        path.write_text(json.dumps(record))
+
+    def assert_utc(self, text):
+        moment = datetime.datetime.fromisoformat(text)
+        self.assertEqual(moment.utcoffset(), datetime.timedelta(0), text)
+        return moment
+
+    def test_task_new_records_budget_and_history(self):
+        tree = self.setup_task()
+        record = json.loads(self.state().read_text())
+        self.assertEqual(record["budget"], {"minutes": None, "tokens": None})
+        self.assertEqual([entry["status"] for entry in record["history"]], ["planned", "in-progress"])
+        self.assertNotIn("- Budget:", (tree / ".harness/tasks/sample-task/BRIEF.md").read_text())
+        demo = Path(self.cli("worktree", "new", "demo").strip())
+        for flag, value in (("--time-budget", "0"), ("--token-budget", "-5"), ("--time-budget", "abc"),
+                            ("--time-budget", "1.5")):
+            self.assertIn("positive integer or unlimited",
+                          self.cli("task", "new", "demo", "--title", "Demo", flag, value, cwd=demo, code=2))
+            self.assertFalse(self.state("demo").exists())
+            self.assertFalse((demo / ".harness/tasks/demo").exists())
+        documents = Path(self.cli("task", "new", "demo", "--title", "Demo", "--time-budget", "90", cwd=demo).strip())
+        record = json.loads(self.state("demo").read_text())
+        self.assertEqual(record["budget"], {"minutes": 90, "tokens": None})
+        self.assertEqual([entry["status"] for entry in record["history"]], ["planned"])
+        self.assert_utc(record["history"][0]["at"])
+        self.assertIn("## Goal and scope\n\n- Budget: 90 minutes, unlimited tokens\n\n## Acceptance criteria\n",
+                      (documents / "BRIEF.md").read_text())
+
+    def test_transitions_append_history_and_refusals_do_not(self):
+        tree = self.setup_task()
+        before = self.state().read_bytes()
+        self.assertIn("Not a valid transition", self.cli("task", "status", "ready", cwd=tree, code=2))
+        self.assertIn("Run verify", self.cli("task", "status", "in-review", cwd=tree, code=2))
+        self.assertEqual(self.state().read_bytes(), before)
+        self.cli("task", "status", "abandoned", cwd=tree)
+        history = json.loads(self.state().read_text())["history"]
+        self.assertEqual([entry["status"] for entry in history], ["planned", "in-progress", "abandoned"])
+        times = [self.assert_utc(entry["at"]) for entry in history]
+        self.assertEqual(times, sorted(times))
+
+    def test_task_show_sums_active_time_and_compares_it_with_the_time_budget(self):
+        tree = self.setup_task()
+        history = [{"status": status, "at": f"2026-12-24T{clock}+00:00"} for status, clock in (
+            ("planned", "10:00:00"), ("in-progress", "10:05:00"), ("in-review", "10:35:00"),
+            ("in-progress", "10:40:00"), ("in-review", "10:50:00"), ("in-uat", "10:55:00"), ("ready", "11:00:00"))]
+        for minutes, over in ((50, True), (60, False), (None, None)):
+            self.edit_record(history=history, budget={"minutes": minutes, "tokens": 1000})
+            shown = json.loads(self.cli("task", "show", cwd=tree))
+            self.assertEqual(shown["elapsed_seconds"], 3300)
+            self.assertEqual(shown["budget"], {"minutes": minutes, "tokens": 1000})
+            if over is None:
+                self.assertNotIn("over_time", shown)
+            else:
+                self.assertIs(shown["over_time"], over)
+        # A clock that went backwards counts as zero, not negative.
+        self.edit_record(history=[{"status": "in-progress", "at": "2026-12-24T10:05:00+00:00"},
+                                  {"status": "in-review", "at": "2026-12-24T10:00:00+00:00"},
+                                  {"status": "ready", "at": "2026-12-24T10:10:00+00:00"}])
+        self.assertEqual(json.loads(self.cli("task", "show", cwd=tree))["elapsed_seconds"], 600)
+        past = datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(seconds=120)
+        self.edit_record(history=[{"status": "planned", "at": "2026-12-24T10:00:00+00:00"},
+                                  {"status": "in-progress", "at": past.isoformat(timespec="seconds")}])
+        self.assertGreaterEqual(json.loads(self.cli("task", "show", cwd=tree))["elapsed_seconds"], 120)
+
+    def test_task_budget_rewrites_the_record_and_the_brief_line(self):
+        self.cli("init", "--profile", "generic")
+        self.configure(self.repo, {"name": "check", "argv": [sys.executable, "-c", "pass"]})
+        self.git("add", ".")
+        self.git("commit", "-m", "Adopt harness")
+        tree = Path(self.cli("worktree", "new", "demo").strip())
+        documents = Path(self.cli("task", "new", "demo", "--title", "Demo", "--time-budget", "90", cwd=tree).strip())
+        brief = documents / "BRIEF.md"
+        out = self.cli("task", "budget", "demo", "--tokens", "200000", cwd=tree)
+        self.assertIn("- Budget: 90 minutes, 200000 tokens\nCommit .harness/tasks/demo/BRIEF.md to record the budget",
+                      out)
+        self.assertEqual(json.loads(self.state("demo").read_text())["budget"], {"minutes": 90, "tokens": 200000})
+        self.assertEqual(brief.read_text().count("- Budget:"), 1)
+        self.assertIn("## Goal and scope\n\n- Budget: 90 minutes, 200000 tokens\n\n", brief.read_text())
+        self.cli("task", "budget", "--time", "unlimited", cwd=tree)
+        self.assertIn("- Budget: unlimited time, 200000 tokens\n", brief.read_text())
+        self.cli("task", "budget", "demo", "--time", "unlimited", "--tokens", "unlimited", cwd=tree)
+        self.assertEqual(json.loads(self.state("demo").read_text())["budget"], {"minutes": None, "tokens": None})
+        self.assertIn("## Goal and scope\n\n- Budget: unlimited\n\n", brief.read_text())
+        self.assertEqual(brief.read_text().count("- Budget:"), 1)
+        # A coordinator rewrite drops the line; it comes back first in the section, the rest unchanged.
+        rewritten = ("# Brief\r\n\r\n## Goal and scope\r\n\r\nShip\u2028it.\r\n\r\n## Notes\n\n- Budget: hand-written\n"
+                     "\n## Goal and scope\n\nSecond heading.")
+        brief.write_bytes(rewritten.encode())
+        self.cli("task", "budget", "--time", "45", cwd=tree)
+        self.assertEqual(brief.read_bytes(), rewritten.replace(
+            "## Goal and scope\r\n", "## Goal and scope\r\n\n- Budget: 45 minutes, unlimited tokens\n", 1).encode())
+        self.cli("task", "budget", "--tokens", "7", cwd=tree)
+        self.assertEqual(brief.read_bytes(), rewritten.replace(
+            "## Goal and scope\r\n", "## Goal and scope\r\n\n- Budget: 45 minutes, 7 tokens\n", 1).encode())
+        brief.write_text("# Brief\n\n## Goal and scope\nDo it.\n")
+        self.cli("task", "budget", "--time", "5", cwd=tree)
+        self.assertEqual(brief.read_text(), "# Brief\n\n## Goal and scope\n\n- Budget: 5 minutes, 7 tokens\n\nDo it.\n")
+        # Refusals exit 2 and change neither file.
+        before = (self.state("demo").read_bytes(), brief.read_bytes())
+        for args, message in ((["--time", "0"], "positive integer"), (["--tokens", "-5"], "positive integer"),
+                              (["--time", "abc"], "positive integer"), ([], "Give --time, --tokens, or both")):
+            self.assertIn(message, self.cli("task", "budget", "demo", *args, cwd=tree, code=2))
+        self.assertIn("Switch to the task worktree", self.cli("task", "budget", "demo", "--time", "9", code=2))
+        self.assertEqual((self.state("demo").read_bytes(), brief.read_bytes()), before)
+        brief.write_text("# Brief\n\n## Goal\n\nDo it.\n")
+        before = (self.state("demo").read_bytes(), brief.read_bytes())
+        self.assertIn("no ## Goal and scope heading", self.cli("task", "budget", "--time", "9", cwd=tree, code=2))
+        self.assertEqual((self.state("demo").read_bytes(), brief.read_bytes()), before)
+
+    def test_budgets_never_block_and_budget_edits_keep_evidence_current(self):
+        tree = self.setup_task()
+        self.cli("task", "budget", "--time", "1", cwd=tree)
+        past = datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(minutes=10)
+        history = json.loads(self.state().read_text())["history"]
+        history[-1]["at"] = past.isoformat(timespec="seconds")
+        self.edit_record(history=history)
+        self.assertIs(json.loads(self.cli("task", "show", cwd=tree))["over_time"], True)
+        self.cli("verify", "--task", cwd=tree)
+        self.cli("task", "budget", "--tokens", "500", cwd=tree)
+        self.cli("task", "status", "in-review", cwd=tree)
+        self.git("commit", "-am", "Record the budget", cwd=tree)
+        self.accept(tree)
+        self.cli("task", "status", "ready", cwd=tree)
+        self.cli("task", "status", "in-pr", cwd=tree)
+        self.assertIs(json.loads(self.cli("task", "show", cwd=tree))["over_time"], True)
+
+    def test_records_from_older_engines_and_malformed_records(self):
+        tree = self.setup_task()
+        self.edit_record(history=None, budget=None)
+        self.assertIn("sample-task\tin-progress", self.cli("task", "list"))
+        shown = json.loads(self.cli("task", "show", cwd=tree))
+        self.assertIsNone(shown["elapsed_seconds"])
+        self.assertEqual(shown["budget"], {"minutes": None, "tokens": None})
+        self.assertNotIn("over_time", shown)
+        # A time budget on a record without history can't be compared: over_time is null, not false.
+        self.cli("task", "budget", "--time", "5", cwd=tree)
+        shown = json.loads(self.cli("task", "show", cwd=tree))
+        self.assertIsNone(shown["elapsed_seconds"])
+        self.assertIn("over_time", shown)
+        self.assertIsNone(shown["over_time"])
+        self.edit_record(budget=None)
+        self.cli("task", "status", "abandoned", cwd=tree)
+        record = json.loads(self.state().read_text())
+        self.assertEqual([entry["status"] for entry in record["history"]], ["abandoned"])
+        self.assertNotIn("budget", record)
+        good = record["history"]
+        for change in ({"history": {}}, {"history": ["planned"]}, {"history": [{"status": "done", "at": good[0]["at"]}]},
+                       {"history": [{"status": ["planned"], "at": good[0]["at"]}]},
+                       {"history": [{"status": "planned", "at": "yesterday"}]},
+                       {"history": [{"status": "planned", "at": "2026-12-24T10:00:00"}]},
+                       {"history": [{"status": "planned"}]}, {"budget": {}},
+                       {"budget": {"minutes": 0, "tokens": None}}, {"budget": {"minutes": None, "tokens": -1}},
+                       {"budget": {"minutes": "90", "tokens": None}}, {"budget": {"minutes": True, "tokens": None}},
+                       {"budget": {"minutes": 90}}, {"budget": [90, None]}):
+            self.edit_record(**{"history": good, **change})
+            self.assertIn("Invalid task record for sample-task", self.cli("task", "show", "sample-task", code=2))
+            self.assertIn("Invalid task record for sample-task", self.cli("task", "list", code=2))
+            self.edit_record(budget=None)
+
 
 if __name__ == "__main__":
     unittest.main()

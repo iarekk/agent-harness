@@ -19,7 +19,7 @@ import threading
 import time
 
 
-VERSION = "0.9.0"
+VERSION = "0.10.0"
 SOURCE = Path(__file__).resolve()
 ENGINE = ".harness/harness.py"
 CONFIG = "harness.json"
@@ -82,6 +82,12 @@ UAT_OUTCOMES = ("passed", "failed", "skipped")
 SLUG = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 CATEGORIES = ("auth", "payments", "data-deletion", "secrets", "migrations", "production-config", "major-version")
 RISK_HEADING = "## Risk and approvals"
+GOAL_HEADING = "## Goal and scope"
+BUDGET_PREFIX = "- Budget: "
+# Statuses whose time counts towards a task's elapsed time; the others mostly wait on people or CI.
+TIMED = ("in-progress", "in-review", "in-uat")
+UNLIMITED = "unlimited"
+KEEP = object()
 APPROVAL = re.compile(r"- Approved: ([a-z-]+) by \S.* on \d{4}-\d{2}-\d{2}(?:: .*)?")
 VERSION_EXEMPT = [".harness/**", CONFIG, "AGENTS.md", "docs/**", "*.md"]
 # Number of numeric components, and how many leading components form the major part.
@@ -387,13 +393,74 @@ def current_branch(root):
     return branch
 
 
+def history_time(text):
+    """A history entry's time as an aware datetime, or None if it isn't a timezone-aware ISO-8601 string."""
+    try:
+        moment = datetime.datetime.fromisoformat(text)
+    except (TypeError, ValueError):
+        return None
+    return moment if moment.tzinfo is not None else None
+
+
+def valid_history(history):
+    return isinstance(history, list) and all(
+        isinstance(entry, dict) and entry.get("status") in tuple(NEXT_STATUS) and history_time(entry.get("at")) is not None
+        for entry in history)
+
+
+def valid_budget(budget):
+    return isinstance(budget, dict) and all(
+        key in budget and (budget[key] is None or (type(budget[key]) is int and budget[key] > 0))
+        for key in ("minutes", "tokens"))
+
+
 def read_task(root, ident):
+    """The task's record; history and budget are optional so records from engines before 0.10.0 stay valid."""
     task = read_json(task_dir(root, ident) / "task.json")
     if (task.get("id") != ident or task.get("status") not in tuple(NEXT_STATUS)
             or task.get("track") not in ("small", "feature")
-            or not isinstance(task.get("title"), str) or not isinstance(task.get("branch"), str)):
+            or not isinstance(task.get("title"), str) or not isinstance(task.get("branch"), str)
+            or ("history" in task and not valid_history(task["history"]))
+            or ("budget" in task and not valid_budget(task["budget"]))):
         raise HarnessError(f"Invalid task record for {ident}")
     return task
+
+
+def history_entry(status):
+    return {"status": status, "at": utc_iso(time.time())}
+
+
+def elapsed_seconds(task):
+    """Seconds spent in the timed statuses, an open interval counting up to now; None without a history."""
+    history = task.get("history")
+    if history is None:
+        return None
+    now = datetime.datetime.now(datetime.timezone.utc)
+    total = 0.0
+    for index, entry in enumerate(history):
+        if entry["status"] not in TIMED:
+            continue
+        end = history_time(history[index + 1]["at"]) if index + 1 < len(history) else now
+        total += max((end - history_time(entry["at"])).total_seconds(), 0)
+    return int(total)
+
+
+def budget_value(text):
+    """A positive integer, or None for unlimited."""
+    if text == UNLIMITED:
+        return None
+    if not re.fullmatch(r"[1-9][0-9]*", text):
+        raise argparse.ArgumentTypeError(f"expected a positive integer or {UNLIMITED}, not {text!r}")
+    return int(text)
+
+
+def budget_line(budget):
+    minutes, tokens = budget["minutes"], budget["tokens"]
+    if minutes is None and tokens is None:
+        return f"{BUDGET_PREFIX}{UNLIMITED}"
+    time_part = "unlimited time" if minutes is None else f"{minutes} minutes"
+    token_part = "unlimited tokens" if tokens is None else f"{tokens} tokens"
+    return f"{BUDGET_PREFIX}{time_part}, {token_part}"
 
 
 def all_tasks(root):
@@ -416,14 +483,20 @@ def task_new(root, args):
     if folder.exists():
         raise HarnessError(f"Task {args.id} already has local state in {folder}")
     folder.mkdir(parents=True)
+    budgeted = args.time_budget is not KEEP or args.token_budget is not KEEP
+    budget = {"minutes": None if args.time_budget is KEEP else args.time_budget,
+              "tokens": None if args.token_budget is KEEP else args.token_budget}
     record = {"id": args.id, "title": args.title, "track": args.track, "status": "planned", "branch": branch}
     if args.base:
         record["base"] = args.base
+    record["budget"] = budget
+    record["history"] = [history_entry("planned")]
     write_json(folder / "task.json", record)
     design = "\n## Design and rollout\n\nOutline decisions, trade-offs, and migration if relevant.\n" if args.track == "feature" else ""
     risk = f"\n{RISK_HEADING}\n\nNone.\n"
+    goal = f"{GOAL_HEADING}\n\n" + (f"{budget_line(budget)}\n\n" if budgeted else "")
     documents.mkdir(parents=True)
-    write(documents / "BRIEF.md", ("# Brief\n\n## Goal and scope\n\n## Acceptance criteria\n" + risk + design).encode())
+    write(documents / "BRIEF.md", ("# Brief\n\n" + goal + "## Acceptance criteria\n" + risk + design).encode())
     write(documents / "HANDOFF.md", b"# Handoff\n\n## Changes and evidence\n\n## Review and disposition\n\n## User acceptance\n")
     print(documents)
 
@@ -444,6 +517,12 @@ def task_show(root, args):
     task["state"] = str(task_dir(root, ident))
     task["acceptance"] = acceptance(root, ident)
     task["progress"] = check_progress(root, ident)
+    task["budget"] = task.get("budget") or {"minutes": None, "tokens": None}
+    task["elapsed_seconds"] = elapsed_seconds(task)
+    if task["budget"]["minutes"] is not None:
+        # Advisory only: no transition or check ever refuses on it. Unknown (null) without a history.
+        task["over_time"] = (None if task["elapsed_seconds"] is None
+                             else task["elapsed_seconds"] > task["budget"]["minutes"] * 60)
     print(json.dumps(task, indent=2))
 
 
@@ -477,10 +556,10 @@ def task_list(root, _args):
         print(f"{task['id']}\t{task['status']}\t{task['branch']}\t{task['title']}")
 
 
-def risk_section(lines):
-    """(start, end) line indexes of the Risk and approvals section body, or None."""
+def risk_section(lines, heading=RISK_HEADING):
+    """(start, end) line indexes of the body of the first section with this heading, or None."""
     for index, line in enumerate(lines):
-        if line.rstrip() == RISK_HEADING:
+        if line.rstrip() == heading:
             end = next((later for later in range(index + 1, len(lines)) if lines[later].startswith("## ")), len(lines))
             return index + 1, end
     return None
@@ -533,6 +612,42 @@ def task_approve(root, args):
     write(brief, ("\n".join(lines) + "\n").encode())
     print(entry)
     print(f"Commit {RECORDS}/{ident}/BRIEF.md to record the approval")
+
+
+def task_budget(root, args):
+    if args.time is KEEP and args.tokens is KEEP:
+        raise HarnessError("Give --time, --tokens, or both")
+    ident = args.id or current_task(root)
+    task = read_task(root, ident)
+    require_task_branch(root, ident)
+    brief = documents_dir(root, ident) / "BRIEF.md"
+    if not brief.is_file():
+        raise HarnessError(f"{RECORDS}/{ident}/BRIEF.md is missing from this worktree")
+    budget = dict(task.get("budget") or {"minutes": None, "tokens": None})
+    if args.time is not KEEP:
+        budget["minutes"] = args.time
+    if args.tokens is not KEEP:
+        budget["tokens"] = args.tokens
+    entry = budget_line(budget)
+    # Split on \n only, so the rest of the brief survives the rewrite byte for byte.
+    lines = brief.read_bytes().decode("utf-8").split("\n")
+    section = risk_section(lines, GOAL_HEADING)
+    if section is None:
+        raise HarnessError(f"{RECORDS}/{ident}/BRIEF.md has no {GOAL_HEADING} heading; add it, then rerun task budget")
+    start, end = section
+    existing = next((index for index in range(start, end) if lines[index].startswith(BUDGET_PREFIX)), None)
+    if existing is not None:
+        lines[existing] = entry + ("\r" if lines[existing].endswith("\r") else "")
+    else:
+        insert = ["", entry]
+        if start == len(lines) or lines[start].strip():
+            insert.append("")
+        lines[start:start] = insert
+    task["budget"] = budget
+    write_json(task_dir(root, ident) / "task.json", task)
+    write(brief, "\n".join(lines).encode())
+    print(entry)
+    print(f"Commit {RECORDS}/{ident}/BRIEF.md to record the budget")
 
 
 def approval_base(root, task):
@@ -831,6 +946,8 @@ def task_status(root, args):
             raise HarnessError("The acceptance result is stale: project inputs or the engine changed since it was "
                                "recorded; rerun acceptance and task uat")
     task["status"] = new
+    # A record from an engine before 0.10.0 starts its history here.
+    task.setdefault("history", []).append(history_entry(new))
     write_json(task_dir(root, args.id) / "task.json", task)
     print(f"{args.id}: {old} -> {new}")
 
@@ -1432,6 +1549,10 @@ def parser():
     new.add_argument("--title", required=True)
     new.add_argument("--track", choices=("small", "feature"), default="small")
     new.add_argument("--base", help="branch the pull request targets (default: the repository default)")
+    new.add_argument("--time-budget", type=budget_value, default=KEEP, metavar="MINUTES",
+                     help=f"advisory time budget in minutes, or {UNLIMITED} (default: {UNLIMITED})")
+    new.add_argument("--token-budget", type=budget_value, default=KEEP, metavar="N",
+                     help=f"advisory token budget, or {UNLIMITED} (default: {UNLIMITED})")
     command(tasks, "list", task_list, "list task records")
     command(tasks, "show", task_show, "show task metadata and paths (default: the current task branch)").add_argument(
         "id", type=slug, nargs="?")
@@ -1444,6 +1565,13 @@ def parser():
     approve.add_argument("--by", required=True, help="who approved, as the user stated it")
     approve.add_argument("--note", help="the user's words or context")
     approve.add_argument("--task", type=slug, help="task id (default: the current task branch)")
+    budget = command(tasks, "budget", task_budget,
+                     "set a task's advisory budget in task.json and its BRIEF.md; never blocks")
+    budget.add_argument("id", type=slug, nargs="?", help="task id (default: the current task branch)")
+    budget.add_argument("--time", type=budget_value, default=KEEP, metavar="MINUTES",
+                        help=f"minutes, or {UNLIMITED} (default: keep)")
+    budget.add_argument("--tokens", type=budget_value, default=KEEP, metavar="N",
+                        help=f"tokens, or {UNLIMITED} (default: keep)")
     uat = command(tasks, "uat", task_uat, "record the acceptance result of a task in in-uat")
     uat.add_argument("outcome", choices=UAT_OUTCOMES)
     uat.add_argument("--reason", help="why it failed or was skipped (required for failed and skipped)")

@@ -28,6 +28,7 @@ From a project root with the initial harness files committed:
 tree=$(python3 .harness/harness.py worktree new greeting)
 cd "$tree"
 documents=$(python3 .harness/harness.py task new greeting --title "Handle blank names")
+# Optionally add an advisory budget, e.g. --time-budget 90; task show then reports elapsed_seconds and over_time.
 # Fill in "$documents/BRIEF.md", then commit the brief and handoff stub.
 git add "$documents" && git commit -m "Brief: handle blank names"
 # Only if the brief flags a high-risk category and you agree to it:
