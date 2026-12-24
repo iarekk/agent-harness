@@ -51,3 +51,5 @@ Independent review: no blocking findings. Fixed after review:
 Accepted as is: Python 3.10 compatibility is checked by CI rather than locally.
 
 ## User acceptance
+
+Ran the branch engine against a throwaway project, as an adopter would. *Adopt and lifecycle*: pass. *Watch a slow or hung check*: pass. The slow check's `.` appeared at once, `verify` printed `[slow] still running: …s elapsed, quiet …s, load … on 8 CPUs` lines and `[slow] PASS`, and `task show` during the run reported `progress` with `"check": "slow"` and `"stale": false`. The hung check printed `[hang] timed out after 1s: 1s elapsed, quiet 1s, load …`, then `[hang] FAIL (124)`, and its background `sleep` was gone. `heartbeat_seconds: 0` and non-integers made `verify` exit 2 and `doctor` exit 1. After `verify --task` was force-stopped, `task show` reported `"stale": true`. *Upgrade an older adoption*: pass. `version check` reports `0.8.0 -> 0.9.0 (minor)`. Tests passed on Python 3.15; Python 3.10 is covered by the required CI matrix.
