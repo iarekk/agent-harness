@@ -463,6 +463,194 @@ class HarnessTest(unittest.TestCase):
             self.assertIn(f"[config] harness.json: invalid or missing (harness.json: {message}",
                           self.cli("doctor", code=1))
 
+    def versioned_branch(self, version="1.2.3", scheme=None, files=None):
+        """A main commit with a version gate on VERSION, then a feature branch checked out from it."""
+        self.cli("init", "--profile", "generic")
+        settings = {"files": files or [{"path": "VERSION", "pattern": "^v=(.+)$"}]}
+        if scheme:
+            settings["scheme"] = scheme
+        self.configure(self.repo, {"name": "check", "argv": [sys.executable, "-c", "pass"]}, version=settings)
+        (self.repo / "VERSION").write_text(f"v={version}\n")
+        self.git("add", ".")
+        self.git("commit", "-m", "Adopt harness")
+        self.git("checkout", "-q", "-b", "feature")
+
+    def commit(self, files, cwd=None):
+        root = cwd or self.repo
+        for name, text in files.items():
+            (root / name).parent.mkdir(parents=True, exist_ok=True)
+            (root / name).write_text(text)
+        self.git("add", ".", cwd=root)
+        self.git("commit", "-q", "-m", "Change", cwd=root)
+
+    def test_version_check_requires_a_bump_outside_exempt_paths(self):
+        self.versioned_branch()
+        self.commit({"docs/x.md": "doc", ".harness/tasks/x/BRIEF.md": "brief", "README.md": "readme"})
+        self.assertIn("since refs/heads/main; no bump required", self.cli("version", "check"))
+        self.assertIn("no bump required", self.cli("version", "check", "--base", "main"))
+        self.commit({"src/a": "code"})
+        refused = self.cli("version", "check", code=1)
+        self.assertIn("Changes since refs/heads/main need a version bump from 1.2.3: src/a", refused)
+        self.assertNotIn("docs/x.md", refused)
+        self.configure(self.repo, {"name": "check", "argv": [sys.executable, "-c", "pass"]}, version=False)
+        self.assertIn("need a version bump from 1.2.3: src/a", self.cli("version", "check", code=1))
+        self.git("checkout", "--", "harness.json")
+        self.assertIn("Cannot resolve missing", self.cli("version", "check", "--base", "missing", code=2))
+        (self.repo / "VERSION").write_text("v=1.2.4\n")
+        self.git("commit", "-q", "-am", "Bump")
+        self.assertIn("Version 1.2.3 -> 1.2.4 (patch) since main", self.cli("version", "check", "--base", "main"))
+
+    def test_version_steps(self):
+        self.versioned_branch()
+        self.commit({"src/a": "code"})
+        cases = (("1.2.4", 0, "(patch)"), ("1.3.0", 0, "(minor)"),
+                 ("1.2.5", 1, "1.2.3 -> 1.2.5 is not a single step; expected one of 2.0.0, 1.3.0, 1.2.4"),
+                 ("1.3.1", 1, "not a single step"), ("1.2.2", 1, "not a single step"),
+                 ("1.2.4-rc.1", 1, "1.2.4-rc.1 is not a plain semver version"),
+                 ("1.2.4+build", 1, "not a plain semver version"),
+                 ("2.0.0", 1, "1.2.3 -> 2.0.0 is a major bump; it needs a major-version approval"))
+        for new, code, message in cases:
+            (self.repo / "VERSION").write_text(f"v={new}\n")
+            self.git("commit", "-q", "-am", f"Try {new}")
+            self.assertIn(message, self.cli("version", "check", code=code))
+        brief = ".harness/tasks/big/BRIEF.md"
+        self.commit({brief: "# Brief\n\n- Approved: major-version by Jane on 2026-01-01\n"})
+        self.assertIn("major bump", self.cli("version", "check", code=1))
+        self.commit({brief: "# Brief\n\n## Risk and approvals\n\n- Approved: auth by Jane on 2026-01-01\n"})
+        self.assertIn("major bump", self.cli("version", "check", code=1))
+        self.commit({brief: "# Brief\n\n## Risk and approvals\n\n- Approved: major-version by Jane on 2026-01-01\n"})
+        self.assertIn("Version 1.2.3 -> 2.0.0 (major)", self.cli("version", "check"))
+
+    def test_version_check_with_pvp(self):
+        self.versioned_branch("1.2.3.4", scheme="pvp")
+        self.commit({"src/a": "code"})
+        cases = (("1.2.4.0", 0, "(minor)"), ("1.2.3.5", 0, "(patch)"), ("1.3.0.0", 1, "is a major bump"),
+                 ("2.0.0.0", 1, "is a major bump"), ("1.3.0.1", 1, "not a single step"),
+                 ("1.2.4", 1, "1.2.4 is not a plain pvp version"))
+        for new, code, message in cases:
+            (self.repo / "VERSION").write_text(f"v={new}\n")
+            self.git("commit", "-q", "-am", f"Try {new}")
+            self.assertIn(message, self.cli("version", "check", code=code))
+
+    def test_version_files_must_agree(self):
+        self.versioned_branch(files=[{"path": "VERSION", "pattern": "^v=(.+)$"},
+                                     {"path": "pkg/meta.json", "pattern": "\"version\": \"([^\"]+)\""}])
+        self.git("checkout", "-q", "main")
+        self.commit({"pkg/meta.json": '{"version": "1.2.3"}'})
+        self.git("checkout", "-q", "feature")
+        self.git("merge", "-q", "--ff-only", "main")
+        self.commit({"src/a": "code", "VERSION": "v=1.2.4\n"})
+        self.assertIn("Version files disagree at HEAD: VERSION 1.2.4, pkg/meta.json 1.2.3",
+                      self.cli("version", "check", code=1))
+        self.commit({"pkg/meta.json": '{"name": "x"}'})
+        self.assertIn('No version matching "version": "([^"]+)" in pkg/meta.json at HEAD',
+                      self.cli("version", "check", code=1))
+        self.commit({"pkg/meta.json": '{"version": "1.2.4"}'})
+        self.assertIn("Version 1.2.3 -> 1.2.4 (patch)", self.cli("version", "check"))
+        self.assertIn("[version] VERSION, pkg/meta.json: 1.2.4 (semver)", self.cli("doctor"))
+        (self.repo / "VERSION").write_text("v=1.2.5\n")
+        self.assertIn("[version] harness.json version: invalid (Version files disagree in the working tree",
+                      self.cli("doctor", code=1))
+
+    def test_version_files_absent_at_the_base_are_skipped(self):
+        self.versioned_branch()
+        files = [{"path": "VERSION", "pattern": "^v=(.+)$"},
+                 {"path": "pkg/meta.json", "pattern": "\"version\": \"([^\"]+)\""}]
+        self.configure(self.repo, {"name": "check", "argv": [sys.executable, "-c", "pass"]}, version={"files": files})
+        self.commit({"src/a": "code", "pkg/meta.json": '{"version": "1.2.3"}'})
+        self.assertIn("need a version bump from 1.2.3", self.cli("version", "check", code=1))
+        self.commit({"VERSION": "v=1.2.4\n", "pkg/meta.json": '{"version": "1.2.4"}'})
+        self.assertIn("Version 1.2.3 -> 1.2.4 (patch)", self.cli("version", "check"))
+        self.commit({"pkg/meta.json": '{"version": "1.2.5"}'})
+        self.assertIn("Version files disagree at HEAD", self.cli("version", "check", code=1))
+
+    def test_no_version_file_at_the_base_passes_with_a_note(self):
+        self.cli("init", "--profile", "generic")
+        self.configure(self.repo, {"name": "check", "argv": [sys.executable, "-c", "pass"]},
+                       version={"files": [{"path": "VERSION", "pattern": "^(.+)$"}]})
+        self.git("add", ".")
+        self.git("commit", "-m", "Adopt harness")
+        self.git("checkout", "-q", "-b", "feature")
+        self.commit({"src/a": "code"})
+        self.assertIn("Cannot read version file VERSION at HEAD", self.cli("version", "check", code=1))
+        self.commit({"VERSION": "0.1.0-rc.1\n"})
+        self.assertIn("0.1.0-rc.1 is not a plain semver version", self.cli("version", "check", code=1))
+        self.commit({"VERSION": "0.1.0\n"})
+        self.assertIn("Version 0.1.0; no base version at the merge-base with refs/heads/main",
+                      self.cli("version", "check"))
+
+    def test_version_gate_blocks_ready_and_in_pr(self):
+        tree = self.setup_task(version={"files": [{"path": "sample", "pattern": "^(r.*)$"}]})
+        self.commit({"src/a": "code"}, cwd=tree)
+        refused = self.reach_ready(tree, code=2)
+        self.assertIn("Changes since refs/heads/main need a version bump from ready: src/a", refused)
+        self.assertIn("need a version bump from ready: src/a", self.cli("version", "check", cwd=tree, code=1))
+
+    def test_version_gate_on_ready_passes_with_a_valid_bump(self):
+        self.cli("init", "--profile", "generic")
+        self.configure(self.repo, {"name": "check", "argv": [sys.executable, "-c", "pass"]},
+                       version={"files": [{"path": "VERSION", "pattern": "^(.+)$"}]})
+        (self.repo / "VERSION").write_text("0.6.0\n")
+        self.git("add", ".")
+        self.git("commit", "-m", "Adopt harness")
+        tree = Path(self.cli("worktree", "new", "bump").strip())
+        self.new_task(tree, "bump", "Bump")
+        self.cli("task", "status", "in-progress", cwd=tree)
+        self.commit({"src/a": "code"}, cwd=tree)
+        self.assertIn("need a version bump from 0.6.0: src/a", self.reach_ready(tree, code=2))
+        self.cli("task", "status", "in-progress", cwd=tree)
+        self.commit({"VERSION": "0.7.0\n"}, cwd=tree)
+        self.reach_ready(tree)
+        self.commit({"VERSION": "0.8.0\n"}, cwd=tree)
+        self.assertIn("0.6.0 -> 0.8.0 is not a single step",
+                      self.cli("task", "status", "in-pr", cwd=tree, code=2))
+        self.commit({"VERSION": "0.7.0\n"}, cwd=tree)
+        self.cli("task", "status", "in-pr", cwd=tree)
+
+    def test_version_config_validation_and_doctor(self):
+        self.cli("init", "--profile", "generic")
+        check = {"name": "check", "argv": [sys.executable, "-c", "pass"]}
+        self.configure(self.repo, check)
+        self.assertIn("[version] harness.json version: not configured", self.cli("doctor"))
+        self.assertIn("No version gate configured", self.cli("version", "check"))
+        self.configure(self.repo, check, version=False)
+        self.assertIn("[version] harness.json version: opted out", self.cli("doctor"))
+        self.assertIn("Version gate opted out", self.cli("version", "check"))
+        good = {"path": "VERSION", "pattern": "(.+)"}
+        for version, message in (
+                (True, "version must be false or an object"),
+                ({"files": [good], "level": "minor"}, "version must be false or an object"),
+                ({}, "version files must be a nonempty list"),
+                ({"files": []}, "version files must be a nonempty list"),
+                ({"files": ["VERSION"]}, "each version file must be an object"),
+                ({"files": [{"path": "../VERSION", "pattern": "(.+)"}]}, "version file path '../VERSION' must be a relative path"),
+                ({"files": [{"path": "/VERSION", "pattern": "(.+)"}]}, "version file path '/VERSION' must be a relative path"),
+                ({"files": [{"path": "VERSION", "pattern": ".+"}]}, "version pattern for VERSION must have exactly one capture group"),
+                ({"files": [{"path": "VERSION", "pattern": "(.)(.)"}]}, "version pattern for VERSION must have exactly one capture group"),
+                ({"files": [{"path": "VERSION", "pattern": "(."}]}, "version pattern for VERSION is invalid"),
+                ({"files": [{"path": "VERSION", "pattern": 1}]}, "version pattern for VERSION must be a string"),
+                ({"files": [good], "scheme": "calver"}, "version scheme must be one of semver, pvp"),
+                ({"files": [good], "exempt": "docs/**"}, "version exempt must be a list")):
+            self.configure(self.repo, check, version=version)
+            self.assertIn(f"harness.json: {message}", self.cli("verify", code=2))
+            self.assertIn(f"[config] harness.json: invalid or missing (harness.json: {message}",
+                          self.cli("doctor", code=1))
+            self.assertIn(f"harness.json: {message}", self.cli("version", "check", code=2))
+
+    def test_custom_exempt_replaces_the_defaults(self):
+        self.versioned_branch()
+        self.configure(self.repo, {"name": "check", "argv": [sys.executable, "-c", "pass"]},
+                       version={"files": [{"path": "VERSION", "pattern": "^v=(.+)$"}], "exempt": ["notes/*"]})
+        self.git("commit", "-q", "-am", "Narrow exemptions")
+        self.assertIn("need a version bump from 1.2.3: harness.json", self.cli("version", "check", code=1))
+        self.git("checkout", "-q", "main")
+        self.git("merge", "-q", "--ff-only", "feature")
+        self.git("checkout", "-q", "feature")
+        self.commit({"notes/deep/a.txt": "x", ".harness/tasks/x/BRIEF.md": "brief", ".harness/tasks/x/HANDOFF.md": "h"})
+        self.assertIn("no bump required", self.cli("version", "check"))
+        self.commit({"docs/x.md": "doc"})
+        self.assertIn("need a version bump from 1.2.3: docs/x.md", self.cli("version", "check", code=1))
+
     @unittest.skipUnless(os.name == "posix", "requires POSIX executable bits")
     def test_mode_change_invalidates_evidence(self):
         tree = self.setup_task()

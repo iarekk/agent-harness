@@ -27,7 +27,7 @@ Treat profiles as starting points. Elixir starts with `mix format --check-format
 
 `branch` is optional; it sets the pattern for task branch names and defaults to the literal `iarekk/{id}`, which keeps one owner's task branches distinct in a shared repository. Other engineers should set their own prefix, such as `alex/{id}` or `feature/{id}`. To derive the prefix per engineer instead, opt into `{user}/{id}`; `{user}` comes from `git config harness.user`, or from your GitHub login via `gh`.
 
-Only add a version or automated acceptance check if the project needs it. If acceptance is manual, put the scenario in the brief and the observed result in the handoff. A passing command is not a substitute for human acceptance of UX or product behavior.
+Only add an automated acceptance check if the project needs it; for version bumps use the gate below. If acceptance is manual, put the scenario in the brief and the observed result in the handoff. A passing command is not a substitute for human acceptance of UX or product behavior.
 
 Fill `docs/ARCHITECTURE.md` with entry points, module boundaries, and local setup. Keep existing project instructions outside the block marked `agent-harness`. Commit the engine, config, and project guidance. Keep generated build products ignored, and make any services or data directories distinct per worktree. Only run checks from a checkout you trust.
 
@@ -46,6 +46,42 @@ Globs use Python's `fnmatchcase` against repository-relative paths, so matching 
 
 The approval line is the session's statement of what you agreed to, not proof of who approved: the agent writes the name it was given, and anyone with write access to the branch can edit the brief. For real assurance, protect the same paths on the server with CODEOWNERS or rulesets that require a review from the right people.
 
+### Gate version bumps
+
+To require a version bump for every change that alters behavior, list where the version lives:
+
+```json
+"version": {
+  "files": [{"path": "mix.exs", "pattern": "version: \"([^\"]+)\""}],
+  "scheme": "semver",
+  "exempt": [".harness/**", "harness.json", "AGENTS.md", "docs/**", "*.md"]
+}
+```
+
+Each `files` entry is a repository-relative `path` and a `pattern` with exactly one capture group; patterns are Python regular expressions compiled with `re.MULTILINE`, so `^` and `$` match at line boundaries, and the first match counts. Every file must yield the same version. `scheme` is `semver` (default; `A.B.C`, where `A` is major) or `pvp` (`A.B.C.D`, where `A.B` is the major part). `exempt` replaces the defaults shown above and uses the same glob matching as `approvals`. Task documents under `.harness/tasks/` never need a bump, whatever `exempt` says, just as they never match `approvals`. `verify` and `doctor` reject an invalid `version`.
+
+`python3 .harness/harness.py version check [--base REF]` reads each file at `HEAD` and at the merge-base with the base, and exits 1 when the files disagree or a version doesn't parse; when a non-exempt path changed and the version didn't; when the bump isn't exactly one step (semver `1.2.3` to `1.2.4`, `1.3.0`, or `2.0.0`; pvp `1.2.3.4` to `1.2.3.5`, `1.2.4.0`, `1.3.0.0`, or `2.0.0.0`); or when the step is major and no `.harness/tasks/*/BRIEF.md` changed on the branch has a `- Approved: major-version by ...` line under "Risk and approvals". Pre-release and build suffixes such as `1.2.4-rc.1` are rejected, not guessed. If only exempt paths changed it says no bump is required. A version file that doesn't exist at the merge-base is left out of the comparison, so adding one doesn't block; if none exists there, the check passes with a "no base version" note once the files at `HEAD` agree on a plain version. The gate reads `version` from the committed `harness.json` at `HEAD` (the working tree's only when it isn't committed yet), so uncommitted edits don't change its outcome. Without `--base` it uses the same base as the approval gate, so it works from a task worktree or without a task. `ready` and `in-pr` run the same check. The brief states the planned level; the engine only enforces a single step and the major approval.
+
+Run it in CI on pull requests with enough history for the merge-base, for example with `actions/checkout` and `fetch-depth: 0`, passing the base branch through an environment variable:
+
+```yaml
+- env:
+    BASE: ${{ github.base_ref }}
+  run: python3 .harness/harness.py version check --base "origin/$BASE"
+```
+
+Examples per stack:
+
+| Stack | `files` entries | `scheme` |
+| --- | --- | --- |
+| Elixir | `{"path": "mix.exs", "pattern": "version: \"([^\"]+)\""}` | `semver` |
+| .NET | `{"path": "Directory.Build.props", "pattern": "<Version>([^<]+)</Version>"}`, or the same pattern on each `*.csproj` that sets `<Version>` | `semver` |
+| Node | `{"path": "package.json", "pattern": "^  \"version\": \"([^\"]+)\""}` | `semver` |
+| Haskell | `{"path": "my-lib.cabal", "pattern": "^version:\\s*(\\S+)$"}` | `pvp` |
+| Python | `{"path": "pyproject.toml", "pattern": "^version = \"([^\"]+)\"$"}` | `semver` |
+
+If the version comes from Git tags or is computed at build time, there is no file to read; set `"version": false`. That also silences `doctor`'s advisory. Without a `version` key there is no gate, and `doctor` reports it as not configured.
+
 ### Protect the default branch
 
 Agents may push task branches and, on request, squash-merge pull requests, so the default branch needs server-side protection. `init` warns and `doctor` fails when a GitHub default branch is unprotected. Add a ruleset that requires a pull request, allows only squash merges, blocks force pushes and deletion, and has no bypass actors. Private repositories need a paid GitHub plan for protection; there, `doctor` reports the check as skipped, and you rely on the agents' policy alone.
@@ -59,6 +95,7 @@ Agents may push task branches and, on request, squash-merge pull requests, so th
 - `[merge]`: warns unless squash commits use the PR title and description (`PR_TITLE`/`PR_BODY`), so merge commits keep each change's decisions; and when GitHub doesn't delete merged branches or allow auto-merge.
 - `[ci]`: warns when the default branch has no required status checks. Without them, "green" means local checks only, or CI that runs but doesn't gate merges, so auto-merge won't wait for it.
 - `[records]`: `.harness/.gitignore` ignores `state/`, and no `task.json` or `evidence.json` is tracked under `.harness/`. Task status and evidence are local; only `BRIEF.md` and `HANDOFF.md` are committed.
+- `[version]`: the version gate's files and current version, `not configured` (advisory), or `opted out`.
 - `[legacy]`: task records committed by engine 0.1.0 under `tasks/<id>/`. Remove them in the upgrade pull request.
 
 The `harness:start` skill runs `doctor` before opening a task. When a task's base isn't merged into the default branch, `worktree new` warns, and the skill asks whether to start from the default branch instead, include the base's changes, or stack the pull request.
