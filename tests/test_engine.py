@@ -918,6 +918,21 @@ class HarnessTest(unittest.TestCase):
         self.assertIn("## Goal and scope\n\n- Budget: 90 minutes, unlimited tokens\n\n## Acceptance criteria\n",
                       (documents / "BRIEF.md").read_text())
 
+    def test_handoff_stub_ends_with_time_and_usage_and_filling_it_keeps_evidence_current(self):
+        tree = self.setup_task()
+        demo = Path(self.cli("worktree", "new", "demo").strip())
+        documents = Path(self.cli("task", "new", "demo", "--title", "Demo", cwd=demo).strip())
+        self.assertEqual((documents / "HANDOFF.md").read_bytes(),
+                         b"# Handoff\n\n## Changes and evidence\n\n## Review and disposition\n\n## User acceptance\n\n"
+                         b"## Time and usage\n")
+        handoff = tree / ".harness/tasks/sample-task/HANDOFF.md"
+        self.assertTrue(handoff.read_text().endswith("## User acceptance\n\n## Time and usage\n"))
+        self.cli("verify", "--task", cwd=tree)
+        handoff.write_text(handoff.read_text() + "\n- Track: small, 3 acceptance criteria\n- Elapsed: 42 minutes\n"
+                           "- Tokens: unknown\n- Budget: unlimited\n- Overruns: none\n")
+        self.git("commit", "-am", "Record time and usage", cwd=tree)
+        self.cli("task", "status", "in-review", cwd=tree)
+
     def test_transitions_append_history_and_refusals_do_not(self):
         tree = self.setup_task()
         before = self.state().read_bytes()
