@@ -1,6 +1,6 @@
 # Agent harness
 
-A workflow for coding with several Copilot CLI agents without making your project depend on a particular application stack. The planner makes the work testable, the implementer changes the code, and a fresh reviewer checks the actual diff. Git worktrees isolate concurrent edits. Your existing tests, not the agents' confidence, determine whether verification passes.
+A workflow for coding with several Copilot CLI agents without making your project depend on a particular application stack. The planner makes the work testable, the implementer changes the code, a fresh reviewer checks the actual diff, and a separate acceptance role tries the change as a user, following the project's `docs/UAT.md`, before it's marked ready. Git worktrees isolate concurrent edits. Your existing tests, not the agents' confidence, determine whether verification passes.
 
 ## Try it on one project
 
@@ -20,7 +20,7 @@ python3 .harness/harness.py verify
 copilot
 ```
 
-Replace `elixir` with `dotnet`, `haskell` (Cabal), `python`, or `generic`. Omit `--profile` to detect a single stack at the repo root. Review `harness.json` before running checks and commit the adoption files before branching for a task. In Copilot, ask: **"Use `/harness` to take this task from a brief to a pull request."** Agents commit only to the task branch (locally: the brief when the task starts, the work once review is clean), push or open a PR when you ask, and squash-merge only on request.
+Replace `elixir` with `dotnet`, `haskell` (Cabal), `python`, or `generic`. Omit `--profile` to detect a single stack at the repo root. Review `harness.json` before running checks and commit the adoption files before branching for a task. In Copilot, ask: **"Use `/harness` to take this task from a brief through review and acceptance to a pull request."** Agents commit only to the task branch (locally: the brief when the task starts, the work once review is clean, and the handoff once acceptance is recorded), push or open a PR when you ask, and squash-merge only on request.
 
 ## What goes in each repository?
 

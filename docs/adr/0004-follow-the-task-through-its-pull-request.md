@@ -1,6 +1,6 @@
 # 0004: Follow the task through its pull request
 
-**Status:** Amended by [0005](0005-commit-task-documents-keep-state-local.md): `BRIEF.md` and `HANDOFF.md` are committed on the task branch; task status and evidence move to `.harness/state/<id>/` and stay local. Record-only commits on the task branch are pre-authorized.
+**Status:** Amended by [0005](0005-commit-task-documents-keep-state-local.md): `BRIEF.md` and `HANDOFF.md` are committed on the task branch; task status and evidence move to `.harness/state/<id>/` and stay local. Record-only commits on the task branch are pre-authorized. Amended by [0008](0008-accept-the-change-as-a-user-before-ready.md): an `in-uat` acceptance stage sits between `in-review` and `ready`.
 
 **Decision:** A task ends when its pull request is merged, not when the code is written. The lifecycle is `planned`, `in-progress`, `in-review`, `ready`, `in-pr`, `merged`, with `abandoned` for dropped work. PR feedback sends a task back to `in-progress`. Small fixes need passing checks; behavior, API, or scope changes need another independent review.
 

@@ -19,7 +19,7 @@ You are the coordinator. Run every command yourself. This skill is idempotent: o
 | --- | --- |
 | Engine, config, records ignore, or docs missing | Run `SHARED init` (add `--profile generic` for a mixed repo). It fills gaps only and never overwrites existing files or the managed block. |
 | New or empty `harness.json` | Propose the project's real checks, explaining each command before its first run. |
-| Engine or managed `AGENTS.md` block outdated | Run `SHARED upgrade`, but only if `task list` shows no task in `in-progress`, `in-review`, `ready`, or `in-pr`, because evidence is bound to the engine version. Otherwise report it and defer; `upgrade` itself also refuses and lists active tasks. |
+| Engine or managed `AGENTS.md` block outdated | Run `SHARED upgrade`, but only if `task list` shows no task in `in-progress`, `in-review`, `in-uat`, `ready`, or `in-pr`, because evidence is bound to the engine version. Otherwise report it and defer; `upgrade` itself also refuses and lists active tasks. |
 | Obsolete committed `tasks/<id>/` records (`[legacy]`) | Remove them with `git rm -r` as part of the upgrade. Their history stays in Git. |
 | Push origin unreachable or no write access | Ask the user to unlock their key (`!ssh-add`) or fix credentials; never change remotes or credentials yourself. |
 | `user.email` missing, or not a GitHub no-reply address | Explain that GitHub rejects pushes that expose a private email (GH007) when email privacy is on. With the user's approval, set the no-reply address (`<id>+<login>@users.noreply.github.com`, from `gh api user`) for this repo or globally. |
