@@ -84,3 +84,4 @@
 - Independent review: no blocking findings; all acceptance criteria met.
 - Non-blocking, fixed: this repository's `exempt` no longer exempts skills and agents; version files absent at the merge-base are skipped; `.harness/tasks/` is always ignored; the version configuration is read from the committed `harness.json`; `in-pr` refusal is tested; Observed results reflect the final passing run.
 - Accepted as is: a branch can relax its own committed configuration, and removing every version file at the base bypasses the step check; both are visible in the diff and to reviewers.
+- Pull request: https://github.com/iarekk/agent-harness/pull/10
