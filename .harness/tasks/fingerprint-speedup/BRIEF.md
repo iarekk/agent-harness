@@ -8,7 +8,8 @@ Cut the time the engine spends fingerprinting project inputs, which runs twice o
 Profiling `fingerprint()` on a 7,000-file project showed about 73% of its time in the per-file check that no ancestor directory is a symlink, which re-tests every ancestor of every file.
 
 In scope:
-- `engine/harness.py`: check each ancestor directory for a symlink at most once per fingerprint, rather than once per file beneath it.
+- `engine/harness.py`: reduce the overhead of walking ancestors within the project root.
+  Keep checking symlinks for each file rather than memoizing directory state, so a directory replaced during a scan isn't hidden by the optimization.
   The fingerprint value, the refusal for a symlinked directory and its message, the hashed content, and the set of skipped paths stay identical.
 - Patch version bump 0.12.1 to 0.12.2 in `engine/harness.py` and `plugin.json`, required by this repository's version gate; patch because no behavior or interface changes.
 
