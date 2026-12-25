@@ -56,4 +56,12 @@ Independent review, given the generated review patch: no blocking findings. The 
 
 ## User acceptance
 
+Passed, with the branch engine in throwaway projects. Scenario 1 (adopt and take a task through the lifecycle) passed as a regression. "Prepare a review patch" passed with `diff.context=0` set in the project's Git config: the output matched, the working tree was unchanged, `--include missing.txt` exited 2 and left the patch as it was, a plain `git apply --check` succeeded at the merge-base, and `git apply --index` reproduced every changed file byte for byte. An added check, a one-line change in the middle of a 20-line file, gave hunks with three lines of context under both `diff.context=0` and `diff.context=10`, while the 0.12.0 engine wrote a zero-context hunk that `git apply` rejected. The reflowed skills and docs read correctly, and rendering every changed Markdown file before and after gave identical output apart from the intended additions (the `AGENTS.md` convention line, the 0.12.1 note in `docs/ADOPTING.md`, and the `--unified=3` mention in `docs/ARCHITECTURE.md`).
+
 ## Time and usage
+
+- Track: small, 6 acceptance criteria
+- Elapsed: 26 minutes
+- Tokens: about 8,198,000 (approximate)
+- Budget: 90 minutes, unlimited tokens
+- Overruns: none
