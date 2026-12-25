@@ -1208,7 +1208,7 @@ class HarnessTest(unittest.TestCase):
         junk.write_text("#!/bin/sh\necho junk\n")
         junk.chmod(0o755)
         for key, value in (("diff.noprefix", "true"), ("color.ui", "always"), ("diff.external", str(junk)),
-                           ("diff.renames", "copies"), ("diff.mnemonicPrefix", "true")):
+                           ("diff.renames", "copies"), ("diff.mnemonicPrefix", "true"), ("diff.context", "0")):
             self.git("config", key, value)
         before = self.repository_snapshot(tree)
         output = self.review_patch(tree, "--include", "new.txt", "--include", "newdir")
@@ -1245,6 +1245,18 @@ class HarnessTest(unittest.TestCase):
         self.assertIn("Untracked, not included: none",
                       self.review_patch(tree, "--include", "new.txt", "--include", "newdir/a.txt",
                                         "--include", "newdir/b c.txt"))
+
+    def test_review_patch_keeps_three_lines_of_context_whatever_diff_context_says(self):
+        (self.repo / "long.txt").write_text("".join(f"line {n}\n" for n in range(1, 21)))
+        tree = self.setup_task()
+        (tree / "long.txt").write_text("".join(f"line {n}\n" if n != 10 else "changed\n" for n in range(1, 21)))
+        for context in ("0", "10"):
+            self.git("config", "diff.context", context)
+            self.review_patch(tree)
+            patch = self.patch_path()
+            self.assertIn("@@ -7,7 +7,7 @@", patch.read_text())
+            replay = self.apply_at(tree, patch, f"replay-{context}")
+            self.assert_same_files(tree, replay, [])
 
     def test_review_patch_marks_binary_files_and_carries_them_with_binary(self):
         (self.repo / "image.bin").write_bytes(bytes(range(256)))
