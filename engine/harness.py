@@ -19,7 +19,7 @@ import threading
 import time
 
 
-VERSION = "0.11.0"
+VERSION = "0.11.1"
 SOURCE = Path(__file__).resolve()
 ENGINE = ".harness/harness.py"
 CONFIG = "harness.json"
@@ -43,7 +43,7 @@ GUIDANCE = """{begin}
 - After a clean review, commit and move to `in-uat`: a separate acceptance role runs the scenarios in
   `docs/UAT.md` against the acceptance criteria on the committed snapshot, without editing product code.
   Record the result in `HANDOFF.md` under `## User acceptance` and with `task uat passed|failed|skipped`
-  (failed and skipped need `--reason`); `ready` needs a current passed or skipped result.
+  (failed and skipped need `--reason`); `ready` and `in-pr` need a current passed or skipped result.
 - High-risk changes (auth, payments, data-deletion, secrets, migrations, production-config,
   major-version) need the user's explicit agreement, recorded in the brief's "Risk and approvals"
   section with `task approve` before the work. Paths configured under `approvals` in `harness.json`
@@ -937,22 +937,33 @@ def task_status(root, args):
         version_gate(root, task)
     if new in NEEDS_EVIDENCE:
         require_evidence(root, args.id)
-    if old == "in-uat" and new == "ready":
-        path = task_dir(root, args.id) / "uat.json"
-        if not path.exists():
-            raise HarnessError(f"Record the acceptance result first: task uat passed|failed|skipped --task {args.id}")
-        result = read_json(path)
-        if result.get("outcome") not in ("passed", "skipped"):
-            raise HarnessError(f"Acceptance {result.get('outcome')}; return to in-progress, fix it, and repeat review "
-                               "and acceptance")
-        if result.get("engine") != VERSION or result.get("fingerprint") != fingerprint(root, args.id):
-            raise HarnessError("The acceptance result is stale: project inputs or the engine changed since it was "
-                               "recorded; rerun acceptance and task uat")
+    if new in NEEDS_GATES:
+        require_acceptance(root, args.id, old)
     task["status"] = new
     # A record from an engine before 0.10.0 starts its history here.
     task.setdefault("history", []).append(history_entry(new))
     write_json(task_dir(root, args.id) / "task.json", task)
     print(f"{args.id}: {old} -> {new}")
+
+
+def require_acceptance(root, ident, old):
+    """Raise unless uat.json holds a passed or skipped result for the current engine and project inputs."""
+    path = task_dir(root, ident) / "uat.json"
+    result = read_json(path) if path.exists() else None
+    current = (result is not None and result.get("outcome") in ("passed", "skipped")
+               and result.get("engine") == VERSION and result.get("fingerprint") == fingerprint(root, ident))
+    if current:
+        return
+    if old != "in-uat":
+        raise HarnessError(f"The acceptance result for {ident} is missing or stale and task uat runs only in in-uat; "
+                           "return to in-progress and repeat verification, review and acceptance")
+    if result is None:
+        raise HarnessError(f"Record the acceptance result first: task uat passed|failed|skipped --task {ident}")
+    if result.get("outcome") not in ("passed", "skipped"):
+        raise HarnessError(f"Acceptance {result.get('outcome')}; return to in-progress, fix it, and repeat review "
+                           "and acceptance")
+    raise HarnessError("The acceptance result is stale: project inputs or the engine changed since it was "
+                       "recorded; rerun acceptance and task uat")
 
 
 def require_evidence(root, ident):
@@ -1241,6 +1252,16 @@ def retire(root, ident, branch, keep_record=False, keep_branch=False):
         print(f"Deleted task state {ident}")
 
 
+def owns_worktree(root, path, branch):
+    """Whether path is a worktree of this repository, at its own top level, on branch; never raises."""
+    listed = run_quiet(root, "git", "worktree", "list", "--porcelain")
+    worktrees = {Path(line[len("worktree "):]).resolve() for line in (listed or "").splitlines()
+                 if line.startswith("worktree ")}
+    top = run_quiet(path, "git", "rev-parse", "--show-toplevel")
+    return (bool(branch) and path.resolve() in worktrees and top is not None and Path(top).resolve() == path.resolve()
+            and run_quiet(path, "git", "symbolic-ref", "--quiet", "--short", "HEAD") == branch)
+
+
 def worktree_clean(root, args):
     """Remove worktrees, local branches, and state of every merged or abandoned task."""
     run_quiet(root, "git", "fetch", "--prune", "--quiet", "origin")
@@ -1255,6 +1276,9 @@ def worktree_clean(root, args):
         if path.is_dir():
             if path == root:
                 print(f"Skipped {ident}: it is the current checkout")
+                continue
+            if not owns_worktree(root, path, task.get("branch")):
+                print(f"Skipped {ident}: {path} is not the task worktree on {task.get('branch')}")
                 continue
             if git(path, "status", "--porcelain", "--untracked-files=normal"):
                 print(f"Skipped {ident}: {path} has uncommitted changes")

@@ -366,6 +366,45 @@ class HarnessTest(unittest.TestCase):
         self.assertEqual(sorted(p.name for p in (self.repo / ".harness/state").iterdir()), ["sample-task"])
         self.assertIn("tester/sample-task", self.git("branch", "--list"))
 
+    def test_worktree_cleanup_skips_checkouts_that_are_not_the_task_worktree(self):
+        self.setup_task(branch="{user}/{id}")
+        trees = {}
+        for ident in ("foreign", "plain", "detached", "other-repo", "done"):
+            trees[ident] = Path(self.cli("worktree", "new", ident).strip())
+            self.new_task(trees[ident], ident, "Drop it")
+            self.cli("task", "status", "abandoned", cwd=trees[ident])
+        self.git("switch", "-q", "-c", "someone-else", cwd=trees["foreign"])
+        self.git("checkout", "-q", "--detach", cwd=trees["detached"])
+        for ident in ("plain", "other-repo"):
+            self.git("worktree", "remove", str(trees[ident]))
+            trees[ident].mkdir()
+        (trees["plain"] / "notes.txt").write_text("not a checkout")
+        # A separate repository on the task's branch name, clean, at the task's path.
+        self.git("init", "-q", "-b", "tester/other-repo", cwd=trees["other-repo"])
+        output = self.cli("worktree", "clean")
+        for ident in ("foreign", "plain", "detached", "other-repo"):
+            self.assertIn(f"Skipped {ident}: {trees[ident]} is not the task worktree on tester/{ident}", output)
+            self.assertTrue(trees[ident].is_dir())
+            self.assertTrue((self.repo / ".harness/state" / ident / "task.json").exists())
+            self.assertIn(f"tester/{ident}", self.git("branch", "--list"))
+        self.assertEqual(self.git("branch", "--show-current", cwd=trees["foreign"]).strip(), "someone-else")
+        self.assertEqual(self.git("branch", "--show-current", cwd=trees["detached"]).strip(), "")
+        self.assertEqual((trees["plain"] / "notes.txt").read_text(), "not a checkout")
+        self.assertFalse(trees["done"].exists())
+        self.assertNotIn("tester/done", self.git("branch", "--list"))
+        self.assertFalse((self.repo / ".harness/state/done").exists())
+
+    def test_worktree_cleanup_still_skips_a_dirty_task_worktree(self):
+        self.setup_task(branch="{user}/{id}")
+        dirty = Path(self.cli("worktree", "new", "dirty").strip())
+        self.new_task(dirty, "dirty", "Drop it")
+        self.cli("task", "status", "abandoned", cwd=dirty)
+        (dirty / "unsaved.txt").write_text("work in progress")
+        self.assertIn(f"Skipped dirty: {dirty} has uncommitted changes", self.cli("worktree", "clean"))
+        self.assertEqual((dirty / "unsaved.txt").read_text(), "work in progress")
+        self.assertIn("tester/dirty", self.git("branch", "--list"))
+        self.assertTrue((self.repo / ".harness/state/dirty/task.json").exists())
+
     def test_documents_live_on_the_task_branch_and_state_in_the_primary_checkout(self):
         self.cli("init", "--profile", "generic")
         self.configure(self.repo, {"name": "check", "argv": [sys.executable, "-c", "pass"]})
@@ -556,6 +595,40 @@ class HarnessTest(unittest.TestCase):
         self.cli("task", "status", "in-review", cwd=tree)
         self.assertIn("acceptance skipped (no scenarios)", self.accept(tree))
         self.cli("task", "status", "ready", cwd=tree)
+
+    def assert_in_pr_refused(self, tree):
+        before = self.state().read_bytes()
+        message = self.cli("task", "status", "in-pr", cwd=tree, code=2)
+        self.assertIn("acceptance result for sample-task is missing or stale", message)
+        self.assertIn("return to in-progress and repeat verification, review and acceptance", message)
+        self.assertEqual(self.state().read_bytes(), before)
+        self.assertEqual(json.loads(before)["status"], "ready")
+
+    def test_acceptance_gates_in_pr(self):
+        tree = self.setup_task()
+        uat = self.repo / ".harness/state/sample-task/uat.json"
+        self.reach_ready(tree)
+        accepted = uat.read_bytes()
+        uat.unlink()
+        self.assert_in_pr_refused(tree)
+        for changes in ({"engine": "0.0.1"}, {"outcome": "failed", "reason": "criterion 1 fails"}):
+            uat.write_text(json.dumps({**json.loads(accepted), **changes}))
+            self.assert_in_pr_refused(tree)
+        uat.write_bytes(accepted)
+        # Re-verifying a committed product change doesn't refresh acceptance.
+        (tree / "extra.txt").write_text("a product edit")
+        self.git("add", "extra.txt", cwd=tree)
+        self.git("commit", "-m", "Edit after ready", cwd=tree)
+        self.cli("verify", "--task", cwd=tree)
+        self.assert_in_pr_refused(tree)
+        self.cli("task", "status", "in-progress", cwd=tree)
+        self.cli("task", "status", "in-review", cwd=tree)
+        self.accept(tree, "passed")
+        self.cli("task", "status", "ready", cwd=tree)
+        # Committing only the task's own documents keeps acceptance current.
+        (tree / ".harness/tasks/sample-task/HANDOFF.md").write_text("# Handoff\n\n## User acceptance\n\nPassed.\n")
+        self.git("commit", "-am", "Record acceptance", cwd=tree)
+        self.assertIn("ready -> in-pr", self.cli("task", "status", "in-pr", cwd=tree))
 
     def test_configured_risky_paths_need_a_committed_approval(self):
         tree = self.setup_task(approvals={"migrations": ["db/*"], "secrets": [".harness/*"]})
