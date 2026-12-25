@@ -88,6 +88,7 @@ PYTHONPATH=tests python3 -B -m unittest -v \
   The queue-disabled query was exercised; queue-enabled and unavailable-field scenarios remain in the live UAT.
 - Independent review found no remaining blockers.
   The disposition applies to `engine: 0.13.0` and `fingerprint: a918887e3ccfa9abcc5ca6cca43cb93b8cb356876b74e66dbb7873992cb2b271`.
+- Pull request: https://github.com/iarekk/agent-harness/pull/19.
 
 ## User acceptance
 
