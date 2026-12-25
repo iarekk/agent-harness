@@ -83,4 +83,20 @@ Windows and Python 3.10 runtime behavior were reviewed by inspection but not run
 
 ## User acceptance
 
+Passed by the independent acceptance role on the committed implementation.
+
+1. An adopter project reached PR readiness with fresh evidence, rejected stale evidence and premature transitions, ran all checks after a failure, and preserved live output, heartbeat, timeout and process cleanup behavior.
+   The symlinked-grandparent case returned the same refusal and exit code as the baseline.
+2. All 60 tests passed, and old and new digests matched on both measured checkouts.
+3. The acceptance role checked the paired timing method and confirmed the result is scoped to fingerprint time on the test machine.
+4. Independent review found no correctness or workflow-contract regression.
+
+Acceptance artifacts are in ignored harness state.
+
 ## Time and usage
+
+- Track: small, 4 acceptance criteria
+- Elapsed: 9 minutes
+- Tokens: about 1,912,000 (approximate)
+- Budget: 60 minutes, unlimited tokens
+- Overruns: none
