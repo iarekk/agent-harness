@@ -27,9 +27,9 @@ Out of scope: other diff options, behaviour changes to skills or agents, and `GU
 1. With `diff.context=0` (and with `diff.context=10`) in the user's Git config, `review patch` writes hunks with three lines of context, and a plain `git apply --index <patch>` in a detached worktree at the reported merge-base succeeds and reproduces the task worktree's tracked and included files byte for byte.
 2. The new regression test fails on engine 0.12.0 and passes with the fix; the existing review-patch tests pass unchanged apart from the added config in the hostile-config test.
 3. `docs/ARCHITECTURE.md` lists the fixed context among the forced settings, and `docs/ADOPTING.md` has a 0.12.1 note.
+4. `python3 -m unittest discover -s tests` passes on Python 3.10 and the current 3.x, and `version check` reports `0.12.0 -> 0.12.1 (patch)`.
 5. **Reflow changes no wording.** For every reflowed file, collapsing all whitespace runs to a single space gives identical text before and after, and the rendered structure is unchanged: the same headings, list items, tables, code blocks and front matter. Lines that still exceed 300 characters are only table rows, code, headings, or a single long sentence.
 6. **Convention recorded.** The project part of `AGENTS.md` says to write Markdown with one sentence per line.
-4. `python3 -m unittest discover -s tests` passes on Python 3.10 and the current 3.x, and `version check` reports `0.12.0 -> 0.12.1 (patch)`.
 
 ## Risk and approvals
 
