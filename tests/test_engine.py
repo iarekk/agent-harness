@@ -30,10 +30,10 @@ class HarnessTest(unittest.TestCase):
             ["git", *args], cwd=cwd or self.repo, capture_output=True, text=True, check=True
         ).stdout
 
-    def cli(self, *args, cwd=None, code=0, source=SOURCE):
+    def cli(self, *args, cwd=None, code=0, source=SOURCE, env=None):
         result = subprocess.run(
             [sys.executable, str(source), *args], cwd=cwd or self.repo,
-            capture_output=True, text=True,
+            capture_output=True, text=True, env={**os.environ, **env} if env else None,
         )
         self.assertEqual(result.returncode, code, result.stdout + result.stderr)
         return result.stdout + result.stderr
@@ -1136,6 +1136,208 @@ class HarnessTest(unittest.TestCase):
             self.assertIn("Invalid task record for sample-task", self.cli("task", "show", "sample-task", code=2))
             self.assertIn("Invalid task record for sample-task", self.cli("task", "list", code=2))
             self.edit_record(budget=None)
+
+    def raw_git(self, *args, cwd):
+        return subprocess.run(["git", *args], cwd=cwd, capture_output=True, check=True).stdout
+
+    def repository_snapshot(self, tree):
+        """What review patch must leave byte for byte: Git's view of the worktree, refs, and every file on disk."""
+        views = [self.raw_git(*args, cwd=tree) for args in (
+            ("diff", "--cached"), ("diff",), ("status", "--porcelain=v1", "-z", "--untracked-files=all"),
+            ("rev-parse", "HEAD"), ("branch", "--show-current"), ("stash", "list"), ("for-each-ref",))]
+        files = sorted(str(path.relative_to(self.repo.parent)) for root in (tree, self.repo / ".git")
+                       for path in root.rglob("*") if not path.name.endswith(".lock"))
+        return views, files
+
+    def review_patch(self, tree, *args, code=0):
+        """Run review patch with a private TMPDIR and check it leaves no temporary files behind."""
+        scratch = Path(tempfile.mkdtemp(dir=self.repo.parent, prefix="tmp-"))
+        output = self.cli("review", "patch", *args, cwd=tree, code=code, env={"TMPDIR": str(scratch)})
+        self.assertEqual([], list(scratch.iterdir()))
+        scratch.rmdir()
+        return output
+
+    def patch_path(self, ident="sample-task"):
+        return self.repo / ".harness/state" / ident / "review.patch"
+
+    def apply_at(self, tree, patch, name):
+        """A detached worktree at the merge-base with main, with the patch applied to its index and files."""
+        fork = self.git("merge-base", "main", "HEAD", cwd=tree).strip()
+        replay = self.repo.parent / name
+        self.git("worktree", "add", "-q", "--detach", str(replay), fork)
+        self.git("apply", "--index", str(patch), cwd=replay)
+        return replay
+
+    def assert_same_files(self, tree, replay, included):
+        tracked = set(self.git("ls-files", "-z", cwd=tree).split("\0")) - {""}
+        replayed = set(self.git("ls-files", "-z", cwd=replay).split("\0")) - {""}
+        self.assertEqual(tracked | set(included), replayed)
+        for name in replayed:
+            self.assertEqual((tree / name).read_bytes(), (replay / name).read_bytes(), name)
+            self.assertEqual((tree / name).stat().st_mode & 0o111, (replay / name).stat().st_mode & 0o111, name)
+
+    def review_project(self):
+        """A task worktree with every kind of change against main, plus untracked and ignored files."""
+        for name in ("old.txt", "run.sh", "staged.txt", "unstaged.txt", "both.txt"):
+            (self.repo / name).write_text(f"{name} at base\n")
+        tree = self.setup_task()
+        (self.repo / "after-fork.txt").write_text("only on main\n")
+        self.git("add", "after-fork.txt")
+        self.git("commit", "-q", "-m", "Main moves on")
+        (tree / "sample").write_text("committed change\n")
+        self.git("rm", "-q", "old.txt", cwd=tree)
+        (tree / "run.sh").chmod(0o755)
+        self.git("commit", "-q", "-am", "Committed change", cwd=tree)
+        (tree / "staged.txt").write_text("staged only\n")
+        (tree / "both.txt").write_text("staged version\n")
+        (tree / "added.txt").write_text("staged new file\n")
+        self.git("add", "staged.txt", "both.txt", "added.txt", cwd=tree)
+        (tree / "both.txt").write_text("working-tree version\n")
+        (tree / "unstaged.txt").write_text("unstaged change\n")
+        (tree / "new.txt").write_text("new file\n")
+        (tree / "newdir").mkdir()
+        (tree / "newdir/a.txt").write_text("a\n")
+        (tree / "newdir/b c.txt").write_text("b c\n")
+        (tree / "stray.txt").write_text("scratch\n")
+        (tree / "local.log").write_text("ignored\n")
+        return tree
+
+    def test_review_patch_holds_the_whole_change_and_leaves_the_repository_untouched(self):
+        tree = self.review_project()
+        junk = self.repo.parent / "junk-diff"
+        junk.write_text("#!/bin/sh\necho junk\n")
+        junk.chmod(0o755)
+        for key, value in (("diff.noprefix", "true"), ("color.ui", "always"), ("diff.external", str(junk)),
+                           ("diff.renames", "copies"), ("diff.mnemonicPrefix", "true")):
+            self.git("config", key, value)
+        before = self.repository_snapshot(tree)
+        output = self.review_patch(tree, "--include", "new.txt", "--include", "newdir")
+        self.assertEqual(before, self.repository_snapshot(tree))
+        lines = output.splitlines()
+        patch = self.patch_path()
+        self.assertEqual(lines[0], str(patch))
+        fork = self.git("merge-base", "main", "HEAD", cwd=tree).strip()
+        short = self.git("rev-parse", "--short", fork).strip()
+        self.assertEqual(lines[1], f"Base: refs/heads/main ({short})")
+        for line in ("M sample", "D old.txt", "M run.sh (mode 100644 -> 100755)", "M staged.txt", "M unstaged.txt",
+                     "M both.txt", "A added.txt", "A new.txt", "A newdir/a.txt", "A newdir/b c.txt"):
+            self.assertIn(line, lines)
+        data = patch.read_bytes()
+        self.assertIn(f"Size: {len(data)} bytes, {len(data.splitlines())} lines", lines)
+        self.assertEqual(lines[-2:], ["Untracked, not included:", "  stray.txt"])
+        self.assertNotIn("local.log", output)
+        text = data.decode()
+        self.assertIn("diff --git a/both.txt b/both.txt", text)
+        self.assertIn("+working-tree version", text)
+        self.assertNotIn("staged version", text)
+        self.assertNotIn("after-fork", text)
+        self.assertNotIn("junk", text)
+        self.assertNotIn("\x1b[", text)
+        self.assertIn("new mode 100755", text)
+        self.assertNotIn("stray", text)
+        replay = self.apply_at(tree, patch, "replay")
+        self.assert_same_files(tree, replay, ["new.txt", "newdir/a.txt", "newdir/b c.txt"])
+        # A second run replaces the patch; with nothing left out the list says none.
+        (tree / "stray.txt").unlink()
+        output = self.review_patch(tree)
+        self.assertIn("Untracked, not included:\n  new.txt\n  newdir/a.txt\n  newdir/b c.txt\n", output)
+        self.assertNotIn(b"new.txt", patch.read_bytes())
+        self.assertIn("Untracked, not included: none",
+                      self.review_patch(tree, "--include", "new.txt", "--include", "newdir/a.txt",
+                                        "--include", "newdir/b c.txt"))
+
+    def test_review_patch_marks_binary_files_and_carries_them_with_binary(self):
+        (self.repo / "image.bin").write_bytes(bytes(range(256)))
+        tree = self.setup_task()
+        (tree / "image.bin").write_bytes(bytes(reversed(range(256))))
+        (tree / "blob.bin").write_bytes(b"\0\1\2new binary")
+        output = self.review_patch(tree, "--include", "blob.bin")
+        self.assertIn("M image.bin (binary)", output)
+        self.assertIn("A blob.bin (binary)", output)
+        self.assertIn("content is not in the patch; rerun with --binary", output)
+        self.assertIn(b"Binary files a/image.bin and b/image.bin differ", self.patch_path().read_bytes())
+        output = self.review_patch(tree, "--include", "blob.bin", "--binary")
+        self.assertNotIn("--binary", output)
+        self.assertIn(b"GIT binary patch", self.patch_path().read_bytes())
+        replay = self.apply_at(tree, self.patch_path(), "replay")
+        self.assert_same_files(tree, replay, ["blob.bin"])
+
+    def test_review_patch_base_selection_and_refusals_keep_the_previous_patch(self):
+        tree = self.review_project()
+        patch = self.patch_path()
+        self.assertIn("Cannot resolve nope", self.review_patch(tree, "--base", "nope", code=2))
+        self.assertFalse(patch.exists())
+        (self.repo.parent / "outside.txt").write_text("outside\n")
+        before = self.repository_snapshot(tree)
+        for path, message in (("missing.txt", "it does not exist"), ("local.log", "Git ignores it"),
+                              ("../outside.txt", "it is outside the repository")):
+            self.assertIn(f"Cannot include {path}: {message}", self.review_patch(tree, "--include", path, code=2))
+            self.assertFalse(patch.exists())
+        self.assertEqual(before, self.repository_snapshot(tree))
+        self.assertIn("Base: refs/heads/main", self.review_patch(tree))
+        kept = patch.read_bytes()
+        self.assertIn("Cannot include missing.txt", self.review_patch(tree, "--include", "missing.txt", code=2))
+        self.assertIn("Cannot resolve nope", self.review_patch(tree, "--base", "nope", code=2))
+        self.assertEqual(kept, patch.read_bytes())
+        self.git("stash", "-u", cwd=tree)
+        self.assertIn("No changes against HEAD", self.review_patch(tree, "--base", "HEAD"))
+        self.assertEqual(b"", patch.read_bytes())
+        self.assertIn("Base: main (", self.review_patch(tree, "--base", "main"))
+        kept = patch.read_bytes()
+        self.git("branch", "-m", "main", "trunk")
+        self.git("config", "init.defaultBranch", "trunk-missing")
+        self.assertIn("pass --base", self.review_patch(tree, code=2))
+        self.assertEqual(kept, patch.read_bytes())
+
+    def test_review_patch_resolves_includes_from_a_subdirectory(self):
+        tree = self.setup_task()
+        (tree / "sub").mkdir()
+        (tree / "sub/x.txt").write_text("x\n")
+        (tree / "top.txt").write_text("top\n")
+        output = self.review_patch(tree / "sub", "--include", "x.txt", "--include", "../top.txt")
+        self.assertIn("A sub/x.txt", output.splitlines())
+        self.assertIn("A top.txt", output.splitlines())
+        self.assertIn("Untracked, not included: none", output)
+
+    def test_review_patch_starts_from_head_without_a_worktree_index(self):
+        tree = self.setup_task()
+        (tree / "sample").write_text("changed")
+        index = Path(self.git("rev-parse", "--git-path", "index", cwd=tree).strip())
+        index = index if index.is_absolute() else tree / index
+        index.unlink()
+        output = self.review_patch(tree)
+        lines = output.splitlines()
+        self.assertIn("M sample", lines)
+        self.assertIn("A .harness/tasks/sample-task/BRIEF.md", lines)
+        self.assertNotIn("D ", output)
+        self.assertNotIn("harness.json", output)
+        self.assertFalse(index.exists())
+
+    def test_review_patch_sees_racily_clean_files(self):
+        tree = self.setup_task()
+        self.git("config", "core.trustctime", "false")
+        sample, index = tree / "sample", Path(self.git("rev-parse", "--git-path", "index", cwd=tree).strip())
+        index = index if index.is_absolute() else tree / index
+        old = sample.stat()
+        sample.write_text("other")
+        # Same size and mtime as the index entry, written in the index's own timestamp: only Git's racy check,
+        # which compares entry mtimes with the index file's mtime, can see the change.
+        os.utime(sample, ns=(old.st_atime_ns, old.st_mtime_ns))
+        os.utime(index, ns=(old.st_atime_ns, old.st_mtime_ns))
+        self.assertIn("sample", self.git("diff", "--name-only", cwd=tree))
+        self.assertIn("M sample", self.review_patch(tree))
+
+    def test_review_patch_needs_the_task_worktree_and_keeps_evidence_current(self):
+        tree = self.setup_task()
+        self.assertIn("is not a task branch", self.review_patch(self.repo, code=2))
+        other = Path(self.cli("worktree", "new", "other").strip())
+        self.new_task(other, "other", "Another task")
+        self.assertIn("Switch to the task worktree on iarekk/sample-task",
+                      self.review_patch(other, "--task", "sample-task", code=2))
+        self.cli("verify", "--task", cwd=tree)
+        self.assertIn("A .harness/tasks/sample-task/BRIEF.md", self.review_patch(tree))
+        self.assertTrue(self.patch_path().exists())
+        self.cli("task", "status", "in-review", cwd=tree)
 
 
 if __name__ == "__main__":

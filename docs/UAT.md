@@ -78,6 +78,31 @@ Create the throwaway project with `mktemp -d` outside every worktree. It has no 
 
 - Then: `--time-budget 0` exits 2 with `positive integer or unlimited` and creates no `.harness/state/timed/` or `.harness/tasks/timed/`; the brief shows `## Goal and scope`, a blank line, then `- Budget: 1 minutes, unlimited tokens`; the first `task show` reports `"budget": {"minutes": 1, "tokens": null}`, a one-entry `planned` history, `"elapsed_seconds": 0` and `"over_time": false`; after the sleep it reports `elapsed_seconds` of at least 61 and `"over_time": true`; `task budget --tokens 200000` prints `- Budget: 1 minutes, 200000 tokens` and the commit reminder, and the brief has exactly one `- Budget:` line; `task budget` without flags and with `--time abc` exit 2; the over-budget task still reaches `ready`, and the last `task show` lists `planned`, `in-progress`, `in-review`, `in-uat`, `ready` in `history` with nondecreasing UTC times. For an older record, delete `history` and `budget` from `.harness/state/timed/task.json` in the primary checkout: `task show` reports `"elapsed_seconds": null` and `"budget": {"minutes": null, "tokens": null}`, and after `task status in-progress` `history` holds only that entry.
 
+### Prepare a review patch
+
+- Given: the adopted project from the first scenario, `project` set to its primary checkout, and `E` set to the engine under test.
+- When:
+
+  ```sh
+  cd "$project" && tree=$(python3 "$E" worktree new patched) && cd "$tree"
+  docs=$(python3 "$E" task new patched --title Patched) && git add "$docs" && git commit -qm "Brief: patched"
+  python3 "$E" task status in-progress
+  printf 'committed\n' > committed.txt && git add committed.txt && git commit -qm "Committed change"
+  printf 'staged\n' > staged.txt && git add staged.txt
+  printf ' and unstaged\n' >> sample
+  printf 'new\n' > new.txt && printf 'scratch\n' > stray.txt
+  before=$(git status --porcelain)
+  out=$(python3 "$E" review patch --include new.txt) && printf '%s\n' "$out"
+  [ "$before" = "$(git status --porcelain)" ] && echo "status unchanged"
+  patch=$(printf '%s\n' "$out" | head -n 1)
+  python3 "$E" review patch --include missing.txt    # expect: exit 2, patch kept
+  git worktree add -q --detach "$tree.replay" "$(git merge-base main HEAD)"
+  git -C "$tree.replay" apply --check "$patch" && echo "applies cleanly"
+  git worktree remove "$tree.replay"
+  ```
+
+- Then: the first line is the absolute path of `.harness/state/patched/review.patch` in the primary checkout; then `Base: refs/heads/main (<short commit>)`; status lines `A .harness/tasks/patched/BRIEF.md`, `A .harness/tasks/patched/HANDOFF.md`, `A committed.txt`, `A new.txt`, `M sample`, and `A staged.txt`; `Size: <bytes> bytes, <lines> lines`; and `Untracked, not included:` followed by `  stray.txt` only. The script prints `status unchanged`; the `--include missing.txt` run exits 2 with `Cannot include missing.txt: it does not exist` and leaves the patch as it was; the script prints `applies cleanly`. The patch shows `sample` with its unstaged line and has no `stray.txt`.
+
 ### Watch an agent against its budget
 
 Run by a human in Copilot with the plugin loaded, after merge and `/skills reload`. The watchdog, the budget offer, and the 80% and 100% prompts live in skills, which only load from the plugin's checkout, and they depend on background subagents, scheduled prompts, and the session store, which exist only in an interactive Copilot session; the acceptance role can't drive them. Use the throwaway project from the first scenario, with its `check` replaced by a slow one (`"argv": ["python3", "-c", "import time; time.sleep(200)"]`, `"heartbeat_seconds": 5`) once the slow-check steps begin.
