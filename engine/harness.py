@@ -19,7 +19,7 @@ import threading
 import time
 
 
-VERSION = "0.12.0"
+VERSION = "0.12.1"
 SOURCE = Path(__file__).resolve()
 ENGINE = ".harness/harness.py"
 CONFIG = "harness.json"
@@ -1075,7 +1075,8 @@ def review_patch(root, args):
         if includes:
             staged("--literal-pathspecs", "add", "--", *includes)
         binary = ("--binary", "--full-index") if args.binary else ()
-        patch = staged("diff", "--cached", *PATCH_FORMAT, *binary, fork, "--")
+        # Fixed context so diff.context can't write hunks git apply rejects; only here, as -U implies --patch.
+        patch = staged("diff", "--cached", *PATCH_FORMAT, "--unified=3", *binary, fork, "--")
         raw = staged("diff", "--cached", "--raw", "-z", *PATCH_FORMAT, fork, "--").split(b"\0")
         numstat = staged("diff", "--cached", "--numstat", "-z", *PATCH_FORMAT, fork, "--").split(b"\0")
         left = [os.fsdecode(path) for path in
