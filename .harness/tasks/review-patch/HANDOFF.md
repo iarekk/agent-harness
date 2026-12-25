@@ -64,4 +64,12 @@ After the fixes: `python3 -m unittest discover -s tests` passed with 59 tests. W
 
 ## User acceptance
 
+Passed, against the committed change in a throwaway project with the branch engine (0.12.0). Scenario 1 (adopt and take a task through the lifecycle) passed as a regression. The new "Prepare a review patch" scenario passed: `review patch --include new.txt` printed the patch path, `Base: refs/heads/main (<short commit>)`, the six expected status lines, the size, and only `stray.txt` under `Untracked, not included:`; `git status --porcelain` didn't change; `--include missing.txt` exited 2 and left the patch as it was; and the patch applied cleanly to a worktree at the merge-base. The skills, the reviewer agent and the unchanged `GUIDANCE` were checked by reading. This task's own reviews already used the command: the reviewer received the generated patch and reported it made the review clearly easier. The skills take full effect after merge and `/skills reload`.
+
 ## Time and usage
+
+- Track: feature, 12 acceptance criteria
+- Elapsed: 23 minutes
+- Tokens: about 7,618,000 (approximate)
+- Budget: 180 minutes, unlimited tokens
+- Overruns: none
