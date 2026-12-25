@@ -21,9 +21,9 @@ Status and evidence stay local in the primary checkout under `.harness/state/<id
 | --- | --- | --- |
 | "status", "where are we" | `task show` and a one-line summary of `HANDOFF.md`, including the acceptance outcome | — |
 | "start", "reopen", "needs changes", "send it back" | `in-progress` | Record the reason in `HANDOFF.md` when reopening. |
-| "ready for review", "review it" | `in-review`, an independent review per the `harness:review` skill, then acceptance and `ready` if it has no blocking findings | Run `verify --task` first if evidence is missing or stale. On a clean review, commit and continue with the `harness:uat` skill without asking. |
+| "ready for review", "review it" | `in-review`, an independent review per `harness:review`, then acceptance and `ready` if there are no blocking findings | Use `harness:review` for the gate, patch, and bound disposition, including on resume. On a clean review, commit and continue with `harness:uat` without asking. |
 | "run acceptance", "UAT", "try it as a user" | `in-uat`, then `ready` on a pass or a skip | Follow the `harness:uat` skill. A failure returns the task to `in-progress`. |
-| "accept", "looks good", "mark it done" | `ready`: work committed on the task branch, acceptance recorded | Needs a review disposition with no open blocking findings in `HANDOFF.md` (run the review first if missing) and a current passed or skipped `task uat` result (run the `harness:uat` skill if missing). If the user accepted it themselves, note who and what they checked under `## User acceptance` and record `task uat passed`. Commit, then rerun `verify --task` if evidence is stale. |
+| "accept", "looks good", "mark it done" | `ready`: work committed on the task branch, acceptance recorded | Follow `harness:uat` for the review binding and acceptance gates, including an existing or human acceptance result. If the binding or evidence is missing, mismatched, or cannot be established, reopen through review rather than verifying and advancing directly. |
 | "open a PR" | `in-pr` | Follow the `harness:pr` skill. |
 | "ship it", "commit, push, and merge when green" | `merged`, then cleaned up | The whole path without stopping: commit if needed, open the PR, merge when the checks allow, and clean up, all per the `harness:pr` skill. Stop only on a failing check, a blocking finding, or a requested ADR. |
 | "address the feedback", "fix the PR comments" | back to `in-pr` with fixes pushed | Follow the `harness:pr` skill. |
@@ -38,6 +38,8 @@ Status and evidence stay local in the primary checkout under `.harness/state/<id
 A task is finished at `merged`.
 If the user says "done" before a PR exists, move to `ready` and mention that opening a PR is next.
 Move through intermediate statuses when needed; for example, "accept" from `in-progress` goes through verification and review.
+On resume, use the intended `task status` gate, not `task show` or a handoff's report of a pass, to decide whether configured checks need to run.
+A change to the reviewed or accepted snapshot sends the task back through `in-progress`, verification, review, and acceptance, even if the changed snapshot has already passed checks.
 Stop and report if a check fails, a review has blocking findings, or acceptance fails.
 Never edit evidence or task status by hand.
 No agent or check is stopped without the user's explicit agreement, including on stalls and overruns; budgets never block a transition.
@@ -50,7 +52,7 @@ Only the coordinator runs `task approve`.
 
 **Version gate.**
 When `harness.json` configures `version`, `ready` and `in-pr` fail unless the branch bumps the version by exactly one step for any change outside the exempt paths; `version check` shows the same result.
-Explain the failure in a line: a missing bump (bump to the level the brief states, commit, rerun `verify --task`), a skipped or backwards step, files that disagree, an unparseable version such as a pre-release suffix, or a major bump without a `major-version` approval in the brief (ask the user, as for any high-risk approval).
+Explain the failure in a line: a missing bump (return to `in-progress`, bump to the level the brief states, and take the new snapshot through verification, review, and acceptance), a skipped or backwards step, files that disagree, an unparseable version such as a pre-release suffix, or a major bump without a `major-version` approval in the brief (ask the user, as for any high-risk approval).
 Changing only exempt paths, such as docs and task documents, needs no bump.
 Never edit `exempt` or remove `version` to get past the gate without the user's agreement.
 

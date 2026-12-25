@@ -12,6 +12,8 @@ This skill targets GitHub through `gh`; on other hosts, say so and stop at a pus
 
 1. The task must be `ready`: checks passed, review accepted, acceptance passed or skipped, work committed.
    Otherwise get it there with the `harness:task` skill first.
+   Apply the full-run recovery check in `harness:verify` before publishing or advancing.
+   If acceptance is missing or stale (`task show` reports acceptance, not verification freshness), return to `in-progress` for verification, review, and acceptance before publishing.
 2. Push the recorded branch with `git push -u origin <branch>`.
    If authentication fails, ask the user to unlock their key (e.g. `!ssh-add`); never change remotes or credentials.
 3. Draft the title and body for human reviewers.
@@ -27,12 +29,14 @@ This skill targets GitHub through `gh`; on other hosts, say so and stop at a pus
    - **Verification**: brief results, including the user acceptance outcome from `HANDOFF.md`: which scenarios passed, or that acceptance was skipped and why.
    Leave out harness internals, local paths, statuses, agent workflow, and follow-up suggestions.
 4. For feature tasks, or any task with recorded decisions or approvals, have `harness:reviewer` check the draft against `BRIEF.md`, `HANDOFF.md`, and the change.
-   Create the patch for it first: from the task worktree run `python3 .harness/harness.py review patch` with `--include` for each untracked file that belongs to the change (normally none, since the work is committed), resolve every file on its `Untracked, not included:` list (include it, or say why it isn't part of the change), and pass the patch path plus the patch inline when it's at most 50 KB (otherwise its per-file status lines and size).
-   If `python3 .harness/harness.py review patch --help` fails (an older vendored engine), or `review patch` itself fails (for example on Git older than 2.28), pass the diff against the PR's base instead.
+   Supply the final committed diff against the PR's base, or reuse the already-reviewed patch if it describes that change; give the current task documents separately.
+   This accuracy check does not create or replace a bound task review; for a new task-review patch, go back through `harness:review` and its evidence gate.
    Fix every accuracy finding before publishing.
 5. Run `gh pr create --head <branch> --base <base> --title <title> --body-file <draft>`.
    Use the task's `base` if it has one, or the repository default branch otherwise.
-6. Run `task status in-pr`, record the PR URL in `HANDOFF.md`, then commit and push that record-only change right away (it doesn't make the evidence stale).
+6. Run `task status in-pr`.
+   If the transition refuses for missing or stale evidence or acceptance, follow `harness:task` and `harness:verify` rather than assuming the `ready` status or the handoff proves freshness.
+   On success, record the PR URL in `HANDOFF.md`, then commit and push that record-only change right away (it doesn't make the evidence stale).
 
 ## Address feedback
 
@@ -40,13 +44,13 @@ This skill targets GitHub through `gh`; on other hosts, say so and stop at a pus
 2. Triage each item as fix, question, or decline.
    Ask the user before declining a human reviewer's request or going beyond the approved brief.
 3. Run `task status in-progress`.
-   Make the fixes, using `harness:implementer` for anything non-trivial, then run `verify --task`.
-4. Move to `in-review`.
-   For small, local fixes, passing checks are enough: note in `HANDOFF.md` that no independent review was needed.
-   Changes to behavior, API, or scope need an independent review first (the `harness:review` skill).
+   Make the fixes and run focused checks, using `harness:implementer` for anything non-trivial, and record exact check commands, outcomes, and skips in `HANDOFF.md`.
+4. Apply the `in-review` gate and capture the passing evidence's engine and fingerprint per `harness:review`; the coordinator owns verification and its timeout policy.
+   For small, local fixes, no independent review is needed, but record the reason and captured evidence pair in `HANDOFF.md` for that verified diff.
+   Changes to behavior, API, or scope need an independent review and a bound disposition per `harness:review`.
 5. If a fix changes behavior, a decision, or scope, record the new decision and its reason in `BRIEF.md`, and note the fixes in `HANDOFF.md`.
 6. Commit the fixes and document updates together.
-7. Run acceptance per the `harness:uat` skill: rerun the scenarios the fix affects, or record a skip with a reason when none do.
+7. Run acceptance per `harness:uat`, including the review binding check even for a small fix: rerun the scenarios the fix affects, or record a skip with a reason when none do.
    It records the outcome, commits the handoff, and ends at `ready`.
 8. Push without force, then run `task status in-pr`.
    Update the PR description with `gh pr edit --body-file` if a decision or behavior changed, or if the acceptance outcome changed (its Verification section).
@@ -58,27 +62,48 @@ This skill targets GitHub through `gh`; on other hosts, say so and stop at a pus
 Merge only when the user asks.
 "Merge it", "merge when green", and "ship it" all mean: merge as soon as the checks allow, without asking again.
 
-1. Check `gh pr view --json isDraft,mergeable,mergeStateStatus,reviewDecision,statusCheckRollup`.
+1. Check `gh pr view <number> --json headRefOid,isDraft,mergeable,mergeStateStatus,reviewDecision,statusCheckRollup`.
    Stop and report if the PR is a draft, has failing checks, is missing a required approval, has unresolved threads, or has conflicts.
 2. Reread the PR description against the final diff, `BRIEF.md`, and `HANDOFF.md`, and update it if decisions or behavior changed during review.
    It becomes the squash commit message.
    Commit and push any pending changes to `BRIEF.md` or `HANDOFF.md` and let checks rerun, so the worktree is clean and the documents reach the default branch.
-3. Merge with `gh pr merge <number> --squash --subject "<PR title> (#<number>)" --body-file <description>`, so the commit carries the description even if the repository's squash setting differs.
-   Choose how to wait for checks:
-   - **Required checks and auto-merge allowed** (`doctor` shows both): add `--auto`.
-     GitHub merges once the required checks pass.
-     Then wait with `gh pr checks <number> --watch` and confirm the merge.
-     Don't use `--required`: it doesn't see checks required by a ruleset.
-   - **Checks run but aren't required:** don't use `--auto`, because GitHub would merge before they finish.
-     Wait with `gh pr checks <number> --watch`, then merge if all passed.
-   - **No checks at all:** say that "green" rests on local `verify` only, rerun `verify --task` on the PR head, then merge.
+   Only publish record-only updates on top of the matching recorded PR head; don't push divergent task work to make the SHAs match.
+3. Validate the head after any document updates, before any merge path:
+   - Apply the full-run recovery check in `harness:verify`; don't merge with an unresolved attempt on the validated inputs.
+   - From the task worktree, `git branch --show-current` must match the branch recorded by `task show`, `git status --porcelain --untracked-files=normal` must be empty, and `git rev-parse HEAD` must equal the current `headRefOid` from GitHub.
+     Save that validated SHA for the merge request.
+   - Require `task show` to report `acceptance.current: true` with outcome `passed` or `skipped`.
+     At its `state` path, require `uat.json` to agree with that outcome and `evidence.json` to have `passed: true` for this task.
+     Their `engine` and `fingerprint` must both match the applicable review disposition in `HANDOFF.md`.
+     `task show` alone does not establish passing evidence or a matching review.
+   - If validation fails, stop and reconcile the branch or PR head through the existing task and PR flow.
+     If the snapshot changed or the review or acceptance cannot be established, return through `in-progress`, review, and `harness:uat` before proceeding.
+     A new verification pass alone cannot make a different snapshot mergeable.
+4. Choose how to wait for checks:
+   - **Required checks:** let GitHub enforce required checks, approvals, and any merge queue.
+     Wait with `gh pr checks <number> --watch`; don't use `--required`, which can miss ruleset checks.
+   - **Checks run but aren't required:** don't use `--auto`, because GitHub could merge before they finish.
+     Wait with `gh pr checks <number> --watch`, then proceed if all passed.
+   - **No checks at all:** say that "green" rests on local `verify` only, run a fresh `verify --task` on the PR head even if it has current evidence, and proceed only on a pass.
+     Follow the logging and timeout policy in `harness:verify` so the PR head stays clean.
+5. Immediately before merging, repeat the head and acceptance validation in step 3 against the same saved SHA; don't substitute a newer SHA after waiting or checking.
+   Recheck the PR conditions in step 1.
+   Query the PR's `isMergeQueueEnabled` and `isInMergeQueue` via `gh api graphql`, using the PR's base repository and number.
+   Check the PR-level result, which describes its base ref regardless of whether a queue is enabled by a ruleset or by classic branch protection.
+   If either field cannot be read, stop rather than assuming `gh pr merge` will merge immediately.
+   An enabled queue can make `gh pr merge` enqueue even without `--auto`; if already queued, don't submit a second merge request.
+   Use auto-merge or a required queue only if the host guarantees that the validated SHA is still the PR head at final merge time, not just when scheduling or entering the queue.
+   If a queue is required and that guarantee cannot be established, report the blocker; do not enqueue or bypass protection.
+   Otherwise, on branches without a required queue, wait for checks in-session when that deferred-merge guarantee is unavailable.
+   Run `gh pr merge <number> --squash --match-head-commit <validated-sha> --subject "<PR title> (#<number>)" --body-file <description>`.
+   If the head changes or the matched merge is refused, stop and revalidate through the existing workflow; never retry without the match.
    Never use `--admin`, `--merge`, or `--rebase`, and never bypass branch protection.
    Report a failing check instead of merging.
-4. Confirm the PR state is `MERGED` and run `task status merged`.
-5. Suggest an ADR (the `harness:adr` skill) for a decision that constrains future work, such as an API shape, a policy, or a dependency, and the `harness:feedback` skill for repeated workflow friction.
+6. Confirm the PR state is `MERGED` at the validated head before running `task status merged`.
+7. Suggest an ADR (the `harness:adr` skill) for a decision that constrains future work, such as an API shape, a policy, or a dependency, and the `harness:feedback` skill for repeated workflow friction.
    Ask before writing either.
    The brief and handoff stay committed, so this can wait until after cleanup.
-6. Clean up from the primary checkout: `worktree remove <id>` removes the worktree, the local branch, and the task's local state; the committed brief and handoff stay in Git.
+8. Clean up from the primary checkout: `worktree remove <id>` removes the worktree, the local branch, and the task's local state; the committed brief and handoff stay in Git.
    If the primary checkout is clean and on the default branch, `git pull --ff-only`.
    Do this without asking after a "ship it"; otherwise offer it.
    `--keep-record` or `--keep-branch` keep those parts.
