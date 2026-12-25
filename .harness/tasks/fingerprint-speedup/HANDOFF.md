@@ -80,6 +80,7 @@ All configured checks still run and the timing will vary with the checkout and m
 Independent review found no blocking findings or correctness or workflow-contract regressions.
 The paired benchmark above addresses the reviewer's concern about ordering bias by alternating which engine runs first.
 Windows and Python 3.10 runtime behavior were reviewed by inspection but not run on this machine; the POSIX symlink fixture and Python 3.10 syntax check passed.
+Pull request: https://github.com/iarekk/agent-harness/pull/18.
 
 ## User acceptance
 
