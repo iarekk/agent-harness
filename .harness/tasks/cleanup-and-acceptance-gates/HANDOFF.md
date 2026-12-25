@@ -46,3 +46,5 @@ Passed. Scenario 1 (adopt and take a task through the lifecycle) passes unchange
 - Tokens: about 3,838,000 (approximate)
 - Budget: 90 minutes, unlimited tokens
 - Overruns: none
+
+Pull request: https://github.com/iarekk/agent-harness/pull/15
