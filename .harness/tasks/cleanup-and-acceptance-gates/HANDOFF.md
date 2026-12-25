@@ -37,4 +37,12 @@ Independent review: no blocking findings. Disposition:
 
 ## User acceptance
 
+Passed. Scenario 1 (adopt and take a task through the lifecycle) passes unchanged in a throwaway project with engine 0.11.1. Both fixes were run by hand there. `worktree clean` skipped an abandoned task whose worktree path held a clean checkout on another branch, and likewise a plain directory and a detached-HEAD checkout, printing "Skipped <id>: … is not the task worktree on <branch>" and keeping each directory, branch and task state; in the same run it removed a real finished worktree, skipped a dirty one and retired a task with no worktree. A task at `ready` that got a new product commit and `verify --task` was refused at `in-pr` (exit 2, status and history unchanged) with guidance to return to `in-progress`, and reached `in-pr` after going back through review and acceptance. A missing, other-engine or failed acceptance result was refused the same way; a commit touching only the task's own documents didn't block `in-pr`. `version check` reports 0.11.0 -> 0.11.1 (patch). Docs wording was checked in review; Python 3.10 is covered by the required CI matrix.
+
 ## Time and usage
+
+- Track: small, 9 acceptance criteria
+- Elapsed: 13 minutes
+- Tokens: about 3,838,000 (approximate)
+- Budget: 90 minutes, unlimited tokens
+- Overruns: none
