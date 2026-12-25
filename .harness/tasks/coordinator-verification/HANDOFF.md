@@ -91,8 +91,24 @@ PYTHONPATH=tests python3 -B -m unittest -v \
 
 ## User acceptance
 
-- The focused tests ran the engine against isolated adopter projects, not live Copilot roles or GitHub.
-- The live workflow exercise in `docs/UAT.md` is deferred until after merge and `/skills reload`, including the independently reverified B, interrupted retry across a role switch, and no-CI clean-head cases.
-- The new UAT cases cover a changed PR head with a fresh pass but stale acceptance, and a timed-out initial run interrupted during a later check before final evidence.
+Pre-merge acceptance passed by the independent acceptance role.
+
+1. A focused check left no task evidence, and the review gate refused until the full run passed.
+   The same pass carried a disposable adopter task through review and acceptance despite a handoff-only commit.
+2. Inspection confirmed the same focused handoff for standalone use, with full verification only on explicit request.
+3. Source and check-config changes invalidated the previous pass.
+   Independently verifying changed inputs left the earlier review and acceptance stale, and the review gate reused the new pass when the task was reopened.
+4. Inspection confirmed that PR fixes return through verification and that required CI, approval rules, and the fresh no-CI PR-head check remain in force.
+5. A disposable adopter probe confirmed timeout diagnostics, process cleanup, retained output after interrupting a later check, and the value of the durable retry marker when the engine lacked final results or already had passing evidence.
+6. The version gate accepted `0.12.2` to `0.13.0`, all 60 tests passed, and the final independent review cleared the acceptance criteria.
+
+The after-merge [live Copilot scenarios](../../../docs/UAT.md#hand-off-focused-checks-and-verify-once) require the installed plugin to be reloaded.
+Role-switch behavior, watchdog interaction, and hosted queue, race, and approval variants were not exercised in pre-merge acceptance.
 
 ## Time and usage
+
+- Track: feature, 6 acceptance criteria
+- Elapsed: 27 minutes
+- Tokens: about 13,119,000 (approximate)
+- Budget: 90 minutes, unlimited tokens
+- Overruns: none
