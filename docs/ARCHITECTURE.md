@@ -31,7 +31,7 @@ Work returns to `in-progress` from review, acceptance, ready, or an open PR, and
 The engine requires passing evidence for the current snapshot before entry to `in-review`, `in-uat`, `ready`, or `in-pr`, and a clean working tree before `in-uat`, `ready`, or `in-pr`.
 In `in-uat`, `task uat passed|failed|skipped` (failed and skipped need `--reason`) writes `uat.json` with the outcome, reason, engine version, and the evidence fingerprint, and refuses when the current fingerprint differs from it, so files changed or created during acceptance are caught.
 Both `in-uat -> ready` and `ready -> in-pr` require a `passed` or `skipped` result whose fingerprint and engine match the current ones.
-Because `task uat` runs only in `in-uat`, a task at `ready` whose result is missing or stale (for example after a new commit and `verify --task`) gets fresh acceptance by returning to `in-progress` and repeating verification, review, and acceptance; `task show` reports the outcome and whether it is current.
+Because `task uat` runs only in `in-uat`, a task at `ready` whose result is missing or stale (for example after verifying changed project inputs) gets fresh acceptance by returning to `in-progress` and repeating verification, review, and acceptance; `task show` reports the acceptance outcome and whether it is current, not whether verification evidence is fresh.
 The engine doesn't read `docs/UAT.md`; `init` writes a starter and `upgrade` adds it when missing, never overwriting it.
 Before `ready` or `in-pr` it also applies the approval gate ([ADR 0006](adr/0006-record-approvals-for-high-risk-changes.md)): for each high-risk category in `approvals`, taken as the union of the merge-base's `harness.json` (absent or invalid there adds nothing) and the branch's, so a branch can't weaken its own gate, if a file changed between the merge-base with the task's base (its `base`, else `origin/HEAD`, else the default local branch; a recorded base that doesn't resolve falls back to the latter two) and `HEAD` matches one of its globs, the committed `BRIEF.md` must have a `- Approved: <category> ...` line under `## Risk and approvals`, which `task approve` writes (the first approval replaces a lone `None.` placeholder).
 Task documents under `.harness/tasks/` never match.
@@ -39,9 +39,22 @@ When `harness.json` configures `version`, it then applies the version gate ([ADR
 It never talks to GitHub for transitions; the skills check PR state with `gh`.
 `init` and `doctor` use `gh`, when available, only to report whether the default branch is protected.
 It hashes tracked and non-ignored untracked project files (including executable bits and symlink targets; not the linked files themselves), excluding only the task's own `.harness/tasks/<id>/*.md` documents and the state folder.
-Editing the handoff doesn't stale the evidence; any other file under `.harness/tasks/` does.
+Editing this task's own Markdown documents doesn't stale the evidence; other files under `.harness/tasks/` do.
 It compares inputs before and after the checks to catch changes made during verification.
 A Git commit of unchanged files does not invalidate evidence; a source edit or a changed check configuration does.
+
+**Verification ownership** ([ADR 0010](adr/0010-verify-at-the-coordinator-review-boundary.md)).
+The implementer runs focused checks and reports exact commands, outcomes, and skips without producing task evidence by default.
+The coordinator or manual task driver owns the full configured `verify --task` run at the review boundary, including after PR fixes; a standalone implementer runs it only on explicit request.
+On resume the driver uses the intended `task status` transition to test for current passing evidence and runs the configured checks only when that gate requires them.
+Before preparing a new task-review patch, the coordinator passes the review gate and reads the evidence's engine version and fingerprint.
+The handoff binds the disposition to that pair, including the justified exception for a small PR fix.
+Before acceptance, the workflow requires a matching disposition and requires the engine gate to establish that the passing evidence is current.
+Fresh verification on a changed snapshot does not renew the review; if the binding or freshness is unproven, the workflow goes back through review.
+For every merge path, the PR skill requires a clean recorded branch at GitHub's current head SHA and current acceptance whose engine and fingerprint match both the review disposition and passing task evidence.
+After waiting for CI or running the no-CI fresh check, the skill revalidates and requests a protected merge matched to that same SHA.
+This changes the workflow, not the engine's checks, records, or gates.
+Baseline `verify`, CI, and the required fresh PR-head run for merges without CI are unchanged.
 
 Each `task.json` also records a `history` of `{"status", "at"}` entries (UTC ISO-8601, such as `2026-12-24T10:05:00+00:00`): `task new` writes `planned`, and every successful `task status` transition, including `merged` and `abandoned`, appends one; a refused transition appends nothing.
 It also holds an advisory `budget` of `{"minutes", "tokens"}`, each a positive integer or `null` for unlimited, set by `task new --time-budget M --token-budget N` and changed by `task budget [id] [--time M] [--tokens N]` (`unlimited` clears a value; an omitted flag keeps it).
@@ -87,7 +100,8 @@ It needs Git 2.28 or newer (for `--no-relative`); older Git makes it exit 2, and
 Binary files show as `Binary files ... differ` and are marked `(binary)` in the summary unless `--binary` (with `--full-index`) carries their content.
 The patch replaces `.harness/state/<id>/review.patch` in the primary checkout only on success; the command prints its path, `Base: <name> (<short merge-base>)`, one status line per file, its size in bytes and lines, and `No changes against <name>` for an empty patch.
 The file is in local state, so it's ignored and outside the fingerprint: it never blocks a transition and never affects evidence, and no gate reads it.
-The `review`, `harness` and `pr` skills create it before each review and pass its path, and its content inline when it's at most 50 KB (otherwise its per-file summary), falling back to the diff when the project's engine predates the command or the command fails.
+The `review` skill supplies it for task review, including through the `harness` and `pr` skills, and falls back to the diff when the project's engine predates the command or the command fails.
+PR description accuracy checks use the committed diff or reuse the applicable review patch; they do not create a new task review.
 
 `verify` runs each check without a shell in its own process group (where the platform has them) and forwards its stdout and stderr through reader threads as bytes arrive, so partial lines such as test dots appear at once, noting when it last printed.
 Checks therefore don't see a terminal and some drop colours.
@@ -99,4 +113,9 @@ Progress never makes evidence fresh or passing.
 `task show` reports it under `progress`, with `stale: true` once `last_progress` is more than three intervals old, as when `verify` was killed.
 The engine never stops a check for being quiet; the coordinator judges from quiet time and load.
 On `timeout_seconds`, `verify` sends the whole group SIGTERM, then SIGKILL after two seconds, reports elapsed time, quiet time, and load, and records exit code 124.
+Before each full task run, the owner records its pending launch in ignored `verification-retry.md` and retains stdout and stderr in an observable per-run log under task state, together with the actual exit status in the note once known.
+An interrupted or unknown initial run counts as a possible timeout because an earlier check can time out before the engine writes its final results.
+The owner may retry once per unchanged snapshot and marks that allowance spent in the launch note before running, without dirtying a PR head.
+A spent retry without a confirmed pass, including an interrupted retry or a non-timeout failure, blocks another run unless verified inputs change or the user explicitly directs it.
+The coordinator reports timeout diagnostics without private data; the engine and watchdog don't manage retries or read the note or logs.
 Interrupting `verify` with Ctrl-C, SIGTERM, or SIGHUP stops the running check's group the same way (SIGTERM and SIGHUP exit with 128 plus the signal number); only SIGKILL leaves the check running, and then its progress goes stale.

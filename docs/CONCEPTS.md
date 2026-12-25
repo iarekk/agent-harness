@@ -16,15 +16,19 @@ Parallelize only when several tasks could also be done independently by people.
    Hand the implementer the worktree path.
    The implementer should not need your chat history.
    If the task requires a lasting design or rollout decision, use the `feature` track; otherwise `small` is enough.
-3. **Run real checks, then hand off.**
-   Record the checks and relevant results, not a diary.
+3. **Run focused checks, then hand off.**
+   The implementer records exact check commands, outcomes, and skips in `HANDOFF.md`, without running the full suite or writing task evidence by default.
+   The coordinator then verifies the task with the configured checks and moves it to `in-review` on a pass.
    The reviewer gets the brief and the actual diff in a fresh context.
    A green test suite cannot tell the reviewer whether the accepted behavior was tested in the first place.
 4. **Close the loop.**
    Move back to `in-progress` if the reviewer asks for a fix.
-   Rerun verification for the final diff, then commit.
+   Verify changed inputs before reviewing the new diff, then commit after a clean review.
+   When resuming, try the actual status gate for the next stage before rerunning the suite; `task show` and the handoff don't establish freshness.
+   Committing unchanged inputs or editing only the task's own documents doesn't invalidate a pass.
 5. **Accept it as a user.**
-   Move to `in-uat`.
+   Match the review's recorded engine and fingerprint to the current passing evidence before moving to `in-uat`.
+   If the binding or freshness cannot be established, go back through review; a new pass on changed inputs doesn't renew a review.
    A separate acceptance role, or you, runs the scenarios in the project's `docs/UAT.md` against the brief's criteria on the committed snapshot, without changing code.
    Record what was checked, by whom, and the outcome in `HANDOFF.md` and with `task uat`; a project with no scenarios yet records a skip with a reason.
    A pass or skip lets the task become `ready`; a failure sends it back to `in-progress`.
@@ -45,6 +49,7 @@ The default agent is the coordinator: it runs the harness commands, and you make
    Paste the `/cwd <path>` line it gives you.
 3. Run `/harness` to implement, verify, review, and accept.
    It delegates to the implementer, reviewer, and acceptance role and stops for your decisions.
+   The coordinator owns the full task run; selecting the implementer directly gets you the same focused handoff unless you explicitly ask it to verify.
    While the implementer works in the background, the coordinator checks in on a schedule: it warns you at 80% of a budget, and at 100% asks whether to extend the budget, let the agent finish, or stop it.
    It also reports a suspected stall and asks what to do.
    Nothing is stopped without your yes.
@@ -56,6 +61,8 @@ The default agent is the coordinator: it runs the harness commands, and you make
 To run a command yourself without leaving Copilot, start the prompt with `!`, e.g. `!python3 .harness/harness.py task list`.
 
 ### Try the same loop by hand
+
+Follow the [verification policy](../skills/verify/SKILL.md) when running the full checks yourself.
 
 From a project root with the initial harness files committed:
 
@@ -70,11 +77,15 @@ git add "$documents" && git commit -m "Brief: handle blank names"
 # python3 .harness/harness.py task approve migrations --by "<your name>" --note "<your words>"
 # git commit -m "Approve migrations" "$documents/BRIEF.md"
 python3 .harness/harness.py task status in-progress
-# Implement and test in this checkout, then:
-python3 .harness/harness.py verify --task
+# Implement, run focused checks, and record their commands, results, and skips in HANDOFF.md.
+# Follow skills/verify/SKILL.md as the manual task driver: check the local attempt log
+# before advancing, and use the same launch note, retained output and retry policy
+# if `verify --task` is needed. Enter review only with a confirmed, current pass:
 python3 .harness/harness.py task status in-review
-# Give the diff and brief to a fresh reviewer, then record the result in HANDOFF.md.
+# Capture the passing evidence's engine and fingerprint when preparing the diff for a fresh reviewer.
+# Record the pair with the disposition in HANDOFF.md; only continue when it still matches passing evidence.
 git commit -am "Handle blank names"   # add any new files first
+# Recheck the binding after committing; if it doesn't match or the evidence gate refuses, reopen through review.
 python3 .harness/harness.py task status in-uat
 # Run the scenarios in docs/UAT.md as a user, note the result under "## User acceptance" in HANDOFF.md, then:
 python3 .harness/harness.py task uat passed   # or: failed --reason "...", skipped --reason "..."

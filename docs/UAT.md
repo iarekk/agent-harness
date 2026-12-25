@@ -31,8 +31,13 @@ Keep logs under the ignored `.harness/state/<id>/uat/` of this repository's prim
   git add . && git commit -qm "Adopt harness" && python3 "$E" doctor
   tree=$(python3 "$E" worktree new demo) && cd "$tree"
   docs=$(python3 "$E" task new demo --title Demo) && git add "$docs" && git commit -qm "Brief: demo"
-  python3 "$E" task status in-progress && python3 "$E" verify --task && python3 "$E" task status in-review
+  python3 "$E" task status in-progress
+  test -s sample                           # focused check, no task evidence
+  python3 "$E" task status in-review       # expect: refused, no passing evidence
+  python3 "$E" verify --task && python3 "$E" task status in-review
   python3 "$E" task status ready            # expect: refused
+  printf '\nReview found no blockers.\n' >> "$docs/HANDOFF.md"
+  git commit -qam "Record the review"
   python3 "$E" task status in-uat
   python3 "$E" task status ready            # expect: refused, no acceptance result
   python3 "$E" task uat skipped             # expect: exit 2, needs --reason
@@ -41,7 +46,9 @@ Keep logs under the ignored `.harness/state/<id>/uat/` of this repository's prim
   python3 "$E" task status ready && python3 "$E" task status in-pr
   ```
 
-- Then: `init` writes `.harness/harness.py`, `AGENTS.md`, `docs/ARCHITECTURE.md`, `docs/adr/README.md`, and a starter `docs/UAT.md`; `doctor` exits 0; the new `HANDOFF.md` is exactly the four headings `## Changes and evidence`, `## Review and disposition`, `## User acceptance`, and `## Time and usage` under `# Handoff`; `in-review -> ready` reports `Not a valid transition`; `ready` from `in-uat` asks to record the acceptance result; `task uat skipped` without a reason exits 2; `task show` reports `"acceptance": {"outcome": "skipped", "reason": "no scenarios", "current": true}`; the task then reaches `ready` and `in-pr`.
+- Then: `init` writes `.harness/harness.py`, `AGENTS.md`, `docs/ARCHITECTURE.md`, `docs/adr/README.md`, and a starter `docs/UAT.md`; `doctor` exits 0; the new `HANDOFF.md` is exactly the four headings `## Changes and evidence`, `## Review and disposition`, `## User acceptance`, and `## Time and usage` under `# Handoff`.
+  The focused check passes, but `in-review` refuses until `verify --task` passes; committing the handoff leaves that evidence current for `in-uat`.
+  `in-review -> ready` reports `Not a valid transition`; `ready` from `in-uat` asks to record the acceptance result; `task uat skipped` without a reason exits 2; `task show` reports `"acceptance": {"outcome": "skipped", "reason": "no scenarios", "current": true}`; the task then reaches `ready` and `in-pr`.
 
 ### Watch a slow or hung check
 
@@ -137,12 +144,62 @@ Use the throwaway project from the first scenario, with its `check` replaced by 
      Within a wake the coordinator reports a suspected stall under rule (b), with the stale `progress` readings, and offers to wait, nudge, or stop.
      Nothing is stopped until you say so.
   7. Give the slow check `"timeout_seconds": 10`.
-     The implementer reruns `verify --task` once after the first timeout, then stops and reports the check's name, elapsed time, quiet time and load, and that it didn't retry again; `timeout_seconds` is still 10, and the implementer left `harness.json` as you set it.
+     The coordinator reruns `verify --task` at most once after the first timeout, then stops and records the attempts, the check's name, elapsed time, quiet time and load when available, and that it didn't retry again; `timeout_seconds` is still 10 and `harness.json` is unchanged.
   8. Say "drop it".
      The task becomes `abandoned` and no further wakes arrive in the next 15 minutes.
   9. In a second task taken to `ready`, the handoff ends with a filled-in `## Time and usage`: `- Track:`, `- Elapsed: <M> minutes`, `- Tokens: about <N> (approximate)` or `- Tokens: unknown`, `- Budget:` matching the brief, and `- Overruns:` listing that task's 100% outcomes, or `none`.
 
 Before merge, acceptance records this scenario as skipped with that reason; the user runs it after merge and notes the result in the handoff or the pull request.
+
+### Hand off focused checks and verify once
+
+Run in a throwaway adopted project in Copilot after merge and `/skills reload`; reading the prompts before merge doesn't exercise live role selection.
+
+1. Start a fresh task, run `/harness`, and observe the implementer run only focused checks and record exact commands, outcomes, and any skips in `HANDOFF.md`.
+   Confirm that the coordinator runs the configured checks once before `in-review`, and that committing unchanged inputs and recording acceptance cause no second full run.
+   Repeat with foreground delegation and with the `/agent harness:implementer` fallback where available.
+2. Select `/agent harness:implementer` directly for a fresh task.
+   Check that it leaves a focused handoff and names the full run as the next step; `task status in-review` must refuse if nobody has run `verify --task`.
+   Explicitly request full task verification, commit unchanged inputs and edit only the task's handoff, then switch back to the coordinator and ask for review.
+   It should enter `in-review` through the status gate without rerunning the checks.
+3. In a fresh task, pause in `in-review` after a clean review of snapshot A and before acceptance.
+   Confirm that the handoff disposition contains the engine and fingerprint captured for the review patch.
+   Commit a change to a tracked project input to make snapshot B while keeping the check able to pass.
+   Using `/harness:task`, ask to run acceptance; the stale gate must lead back through `in-progress` and verification and review of B, not straight to acceptance.
+   Repeat on another task, but run `verify --task` yourself on B in the throwaway worktree before asking to accept.
+   Even with passing evidence for B, the disposition for A must not allow `in-uat` or `ready`.
+   The coordinator should return to `in-progress`, reuse B's pass through the `in-review` gate, and make a new patch and disposition for B before acceptance.
+   Once `ready`, change an accepted input again and confirm it still needs a new pass, review, and acceptance.
+4. Using the hung check from the watchdog scenario, hand off after one timeout and resume with a different driver.
+   Confirm that the driver records **retry spent** in ignored task state before it launches the retry.
+   After the second timeout, even another handoff and a task-document edit must not cause a third run or advance the task.
+   Repeat on a fresh task, but explicitly stop the retry while it is running, before it produces a second timeout.
+   Switch roles on the same inputs and ask to continue, without authorizing another run.
+   Confirm that a pending or interrupted spent retry blocks another automatic run even though there is no second timeout in the handoff or current evidence.
+   Also interrupt the driver after the engine writes passing evidence but before a spent retry's exit status is retained.
+   Resume with no recoverable exit status; the pending marker must block advancement even though the raw engine gate would accept the evidence.
+5. In a fresh task, configure two checks: one that times out and then one that prints a start line and runs long enough to interrupt.
+   Start as a manual task driver following the same logging policy as the coordinator.
+   Start the first full task run, confirm the pending launch note and live output log exist in ignored state, and explicitly stop the verifier while the second check is running.
+   Switch to the coordinator before recording the first run's outcome in the session or handoff.
+   Confirm that the first check's timeout line and the second check's output survive in the log even though the engine did not write complete results.
+   Ask to continue on unchanged inputs; the next automatic launch must mark the retry spent first, and an unresolved retry must block any third automatic launch.
+   Repeat with the initial run interrupted before any timeout line appears; a pending initial run with unknown outcome still gets at most one retry.
+6. If a disposable PR is available, request a feedback fix and check that the same focused handoff and full verification apply to the updated snapshot before it goes through review and acceptance.
+   For a small, local fix, confirm that the exception to independent review is recorded with the evidence pair and cannot be reused for a different fingerprint.
+   On a merge request, required CI and approvals still apply, and if there are no CI checks, a fresh full run on the PR head must pass before merging.
+   For a retry on a no-CI PR head, confirm the retry bookkeeping leaves the checkout clean before the run.
+7. In a disposable PR, review and accept snapshot A, then advance the PR to a changed project snapshot B from another checkout, leaving the task worktree clean at A.
+   Ask to merge and confirm the head mismatch stops the merge before any fresh no-CI check.
+   Bring the recorded branch to B and seed passing B evidence with the engine in the throwaway project, without renewing A's review or acceptance.
+   Ask to merge again; it must stop for review and acceptance of B even though B has a local pass.
+   After B is reviewed and accepted, confirm that the no-CI case still checks B afresh, while a project with CI still waits for protected checks and approvals.
+   Pause the merge flow after validation and advance the remote head again; the coordinator must not merge the new head under the original validation, and the merge command must use `--match-head-commit` with the validated SHA to catch a change after the final read.
+8. On a disposable PR whose target requires a merge queue, but cannot guarantee that the validated SHA is still the PR head at final merge time, ask to merge.
+   Confirm that the coordinator reports the blocker without calling `gh pr merge` or bypassing protection.
+   Exercise queues enabled through both a ruleset and classic branch protection where available; if the PR-level queue fields can't be read, the coordinator must also stop.
+
+Record any unavailable Copilot path as skipped with a reason.
 
 ### Upgrade an older adoption
 

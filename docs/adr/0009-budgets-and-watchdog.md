@@ -23,7 +23,7 @@ A fixed short interval was rejected because it spends tokens on idle wakes.
 Stall rules are signals, not verdicts: an unchanged tool-call count across two wakes, a stale `progress` record, or a check quiet for 5 × `heartbeat_seconds` while the 1-minute load is at least the CPU count.
 The coordinator reads load with the Python that runs the engine, so no stack-specific command goes into prompts.
 Adding load to the engine's `progress` record was rejected as an engine change this decision doesn't need.
-A timed-out check is retried once by the implementer, then reported: unlimited retries hide hangs, and no retry escalates noise.
+A timed-out check is retried at most once by the full-run owner, then reported ([ADR 0010](0010-verify-at-the-coordinator-review-boundary.md)): unlimited retries hide hangs, and no retry escalates noise.
 
 Tokens come from the session store and are always labelled approximate, because usage records may be incomplete or not attributed to one task; without data the coordinator says "unknown" rather than estimating.
 Before `ready` the coordinator writes `## Time and usage` in a fixed format, and `harness:start` estimates new budgets from those records (the median per-criterion rate once a track has 3 samples, defaults of 10 and 15 minutes per criterion before then).

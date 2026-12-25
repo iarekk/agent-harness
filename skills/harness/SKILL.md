@@ -6,6 +6,7 @@ description: Run a coding task end to end using a planner, a task worktree, an i
 You are the coordinator in the user's single Copilot session.
 Run harness commands yourself with the project's committed `python3 .harness/harness.py` runner; never ask the user to switch to a terminal.
 Run engine commands from the task worktree, using `cd <worktree> && ...` until the user has switched the session with `/cwd`.
+When resuming a task, read `task show` and `HANDOFF.md` and continue from the recorded stage.
 
 1. Establish the base and scope.
    Use `harness:planner` to propose acceptance criteria; get user decisions on meaningful scope or behavior questions.
@@ -13,18 +14,19 @@ Run engine commands from the task worktree, using `cd <worktree> && ...` until t
    Ask the user to run `/cwd <worktree>` so later tools and subagents start there.
 3. Delegate implementation to the `harness:implementer` subagent, started in the background, with the absolute worktree path and the brief's absolute path, then start the watchdog below.
    If background subagents or scheduled prompts aren't available, run the implementer in the foreground (or ask the user to switch with `/agent harness:implementer` if subagents aren't available at all), apply the same threshold checks at each step boundary, and tell the user once that live watching is off.
+   In all three paths, ask for focused checks and their exact commands, outcomes, and skips in `HANDOFF.md`, not a full suite run or task evidence.
+   If the user switched agents, have them switch back to the coordinator after the handoff.
    Keep the approved brief and project checks intact unless explicitly changing them is in scope.
-4. Run `verify --task` after the implementation settles and mark it `in-review`.
-   If the implementer reported that a check timed out twice, bring that report to the user before running `verify` again.
-   Before launching the reviewer, create the review patch as described in the `harness:review` skill: `review patch` from the task worktree with `--include` for each untracked file that belongs to the change, every file on its `Untracked, not included:` list resolved (included, or a stated reason it isn't part of the change).
-   Pass the patch path, the patch inline when it's at most 50 KB (otherwise its per-file status lines and size), the base, the absolute paths of the brief in the worktree and of the evidence, to `harness:reviewer` in an independent context, saying the patch is the change under review.
-   If `python3 .harness/harness.py review patch --help` fails (an older vendored engine), or `review patch` itself fails (for example on Git older than 2.28), pass the current diff against the base instead, naming untracked files that belong to the change.
-5. If the review has blocking findings, move back to `in-progress`, fix them, rerun verification, and review the new diff.
+4. Once implementation settles, use `harness:review` to apply the `in-review` gate before capturing the evidence pair and preparing the review patch (or fallback diff) for an independent reviewer.
+   You own the full `verify --task` run if the gate requires one, including the timeout policy in `harness:verify`.
+   On resume, use `task show` to find the current stage, not to establish verification freshness; for a new review use the same gate before making the patch.
+5. If the review has blocking findings, move back to `in-progress`, fix them with the same focused handoff, then repeat the review boundary and review the new diff.
    Bring non-blocking findings that need a decision to the user.
-   Record the review disposition in `HANDOFF.md`, which is committed with the work and public: no secrets, local paths, or private data.
+   Record the review disposition and the evidence pair used for the patch in `HANDOFF.md` per `harness:review`.
 6. Once the review has no blocking findings, commit the task work to its branch without asking: a local commit is safe and reversible.
-   Use a message describing the change and rerun `verify --task` if evidence is stale.
-   Then run user acceptance per the `harness:uat` skill: `in-uat`, the `harness:acceptance` role against `docs/UAT.md`, the outcome recorded in `HANDOFF.md` and with `task uat`, `## Time and usage` filled in (format below) and the handoff committed, and `ready` on a pass or a skip with a reason.
+   Use a message describing the change; committing unchanged verified inputs needs no new full run.
+   Then run user acceptance per `harness:uat`, which checks that the disposition still applies before entering `in-uat`.
+   Run the `harness:acceptance` role against `docs/UAT.md`, record the outcome in `HANDOFF.md` and with `task uat`, fill in `## Time and usage` (format below) and commit the handoff, then move to `ready` on a pass or a skip with a reason.
    On a failure, return to `in-progress`.
    Don't stop at `in-review` after a clean review.
    Report the commit and the acceptance outcome, and offer the PR in one line.
