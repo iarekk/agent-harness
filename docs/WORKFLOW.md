@@ -1,0 +1,197 @@
+# See the workflow
+
+This page shows how a task moves, who works on it, where you decide, and what to type for small, medium and large work.
+For exact commands, skills, phrases and error messages, see [the reference](REFERENCE.md).
+To install the harness, see [the adoption guide](ADOPTING.md); to walk through one task step by step, see [the first-task guide](CONCEPTS.md).
+
+## Task statuses
+
+Every task has one status, kept in local state and changed only by `task status`.
+Each arrow is a transition the engine allows, labelled with the gate it applies or the reason to take it.
+The engine has no other transitions: for example, `in-review` can't go straight to `ready`, and `merged` is final.
+
+```mermaid
+stateDiagram-v2
+    state "in-progress" as inProgress
+    state "in-review" as inReview
+    state "in-uat" as inUat
+    state "in-pr" as inPr
+
+    [*] --> planned : task new writes the brief stub
+    planned --> inProgress : brief approved and committed
+    inProgress --> inReview : passing evidence for the current files
+    inReview --> inUat : clean review, work committed, evidence still current
+    inUat --> ready : acceptance passed or skipped, approval and version gates
+    ready --> inPr : PR opened, same gates as ready
+    inPr --> merged : squash-merged on your request
+    inReview --> inProgress : blocking findings
+    inUat --> inProgress : acceptance failed
+    ready --> inProgress : more changes needed
+    inPr --> inProgress : PR feedback to address
+    abandoned --> inProgress : reopened
+    planned --> abandoned : dropped
+    inProgress --> abandoned : dropped
+    inReview --> abandoned : dropped
+    inUat --> abandoned : dropped
+    ready --> abandoned : dropped
+    inPr --> abandoned : dropped
+```
+
+The gates, from the engine:
+
+- **Evidence**: entering `in-review`, `in-uat`, `ready` or `in-pr` needs a passing `verify --task` for the current project files.
+- **Clean tree**: entering `in-uat`, `ready` or `in-pr` needs the task work committed.
+- **Acceptance**: entering `ready` or `in-pr` needs a current `task uat passed` or `task uat skipped` result.
+- **Approvals**: entering `ready` or `in-pr` needs an approval line in the committed brief for every high-risk category whose `approvals` globs match a changed file.
+- **Version**: when `harness.json` configures `version`, entering `ready` or `in-pr` needs exactly one version step for any change outside the exempt paths.
+
+## Roles and handoffs
+
+The coordinator is the default Copilot agent in your session: it runs the engine and the skills, and hands work to the four roles.
+Rectangles are roles, rounded boxes are coordinator steps, stadiums are where the flow starts or ends, and hexagons are decisions only you make.
+
+```mermaid
+flowchart TD
+    request(["You describe the change"]) --> planner["harness:planner proposes a brief"]
+    planner --> approveBrief{{"Approve brief"}}
+    approveBrief -->|revise| planner
+    approveBrief -->|approved| start("harness:start creates the worktree")
+    start --> budget{{"Budget"}}
+    budget --> highRisk{{"Approve high-risk category"}}
+    highRisk -->|declined| planner
+    highRisk -->|approved, or none flagged| implementer["harness:implementer changes the code and runs focused checks"]
+    implementer -.->|budget reached| overBudget{{"100% budget prompt"}}
+    overBudget -->|extend or let it finish| implementer
+    overBudget -->|stop| stopped(["Agent stopped, task stays in-progress"])
+    implementer --> verify("Coordinator runs verify --task")
+    verify -->|fails| implementer
+    verify -->|passes| reviewer["harness:reviewer checks the patch against the brief"]
+    reviewer -->|blocking findings| implementer
+    reviewer -->|clean, work committed| acceptance["harness:acceptance runs the docs/UAT.md scenarios"]
+    acceptance -->|failed| implementer
+    acceptance -->|passed or skipped| ready("Task ready, committed locally, nothing pushed")
+    ready --> openPr{{"Open a PR"}}
+    openPr -->|yes| pr("harness:pr pushes and opens the PR")
+    pr -->|feedback to address| implementer
+    pr --> merge{{"Merge"}}
+    merge -->|yes| merged(["Squash-merged and cleaned up"])
+```
+
+## Where you decide
+
+The coordinator stops and asks you at these points; everything else runs without asking.
+
+| Decision | Skill that asks | When |
+| --- | --- | --- |
+| Approve brief | `harness:harness` / `harness:start` | After the planner proposes a brief, once its open decisions are settled. |
+| Track | `harness:start` | When opening the task: `small`, or `feature` when a lasting design or rollout decision is needed. |
+| Base not merged | `harness:start` | When `worktree new` warns that the requested base isn't merged into the default branch. |
+| Budget | `harness:start` | When opening the task: `1h`, `2h`, `3h`, a number of minutes, `unlimited`, or an estimate with its basis. |
+| High-risk approval | `harness:start` / `harness:task` | For each category the brief flags, and again if a role or the `ready` gate reports an unapproved one. |
+| 100% budget prompt | `harness:harness` / `harness:task` | When a time or token budget runs out: extend it, let the agent finish, or stop it. |
+| Suspected stall | `harness:harness` | When the watchdog sees no progress: wait, nudge the agent, or stop it. |
+| Non-blocking review findings | `harness:harness` | When the reviewer raises a finding that needs a decision but doesn't block. |
+| Failed acceptance that questions the brief | `harness:uat` | When a failure suggests the brief, not the code, is wrong. |
+| Open a PR | `harness:harness` / `harness:pr` | When the task is `ready`; nothing is pushed until you ask. |
+| Decline a reviewer's request | `harness:pr` | Before declining a human reviewer's request or going beyond the approved brief. |
+| Merge | `harness:pr` | Only when you ask; it squash-merges once the checks allow. |
+| Record an ADR or feedback | `harness:pr` | After a merge, when a decision constrains future work or the workflow caused friction. |
+| Stop an agent before abandoning | `harness:task` | When you drop a task while an agent or check is still running. |
+| Change repository settings | `harness:setup` | Before setting your email, merge settings, CI requirements or branch protection. |
+
+## Use it for small, medium and large work
+
+Only two tracks exist, `small` and `feature`, and the harness has no epic or multi-task construct.
+Size doesn't pick the track; whether the work needs a lasting design or rollout decision does.
+The track changes four things:
+
+- **Brief template**: `task new --track feature` adds a `## Design and rollout` section to the brief, where each decision is recorded with its reason and the rejected alternatives.
+- **Planner depth**: for feature work the planner also proposes design alternatives, rollout or migration, and whether a human acceptance check is needed.
+- **PR-description review**: before a feature task's pull request is opened, the reviewer checks its description against the brief, the handoff and the change; a small task gets this check only when it records decisions or approvals.
+- **Estimate rates**: without three past samples, the budget estimate uses 10 minutes per acceptance criterion for `small` and 15 for `feature`.
+
+Everything else is the same for both tracks: the worktree, the gates, the independent review and the user acceptance.
+
+In the prompt blocks below, send each line as its own message.
+After `/harness:start`, paste the `/cwd <path>` line it gives you before running `/harness`, so later tools start in the task's worktree.
+
+### Small
+
+A bug fix or a contained change with clear expected behavior.
+Let the planner draft the brief, approve it, then open and run the task:
+
+```text
+/agent harness:planner
+Trim surrounding whitespace from the name before formatting the greeting; a blank name should say "Hello, stranger!".
+```
+
+Switch back to the default agent with `/agent`, then:
+
+```text
+/harness:start trim-names --track small
+/harness
+```
+
+When the task is `ready`, publish it in plain words:
+
+```text
+open a PR
+merge it
+```
+
+### Medium
+
+Work that spans a few files or a module, such as a new command or an endpoint.
+Use `feature` only when the task needs a lasting design or rollout decision, such as an API shape, a configuration format or a migration; otherwise use `small`, however many files it touches.
+Ask the planner to name the decisions, settle them, and approve the brief:
+
+```text
+/agent harness:planner
+Add a CSV export to the report page, and name any decision about the file format or column names that later work will depend on.
+```
+
+Switch back to the default agent with `/agent`, then open it with the track that matches:
+
+```text
+/harness:start csv-export --track feature
+/harness
+```
+
+Steer it while it runs, for example:
+
+```text
+where are we
+extend the budget
+send it back
+```
+
+### Large
+
+Work too big for one review, such as a new subsystem.
+Split it into tasks that can each be reviewed, accepted and merged on their own, and run them one after another, or in parallel only when they don't depend on each other.
+Ask the planner for the split first, then plan each task separately:
+
+```text
+/agent harness:planner
+Split replacing the report page with a dashboard into independently shippable tasks, in order, each with its own acceptance criteria.
+```
+
+Then plan and open the first task the same way as medium work, choosing its track on its own merits:
+
+```text
+/agent harness:planner
+Plan the first task from that split: the dashboard data endpoint.
+```
+
+```text
+/harness:start dashboard-endpoint --track feature
+/harness
+```
+
+Merge it before starting a task that depends on it, so each pull request contains one task's change:
+
+```text
+ship it
+```
+
+There's no record linking the tasks; keep the split in your own tracker or in each brief's goal.

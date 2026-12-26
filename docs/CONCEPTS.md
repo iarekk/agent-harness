@@ -55,8 +55,8 @@ The default agent is the coordinator: it runs the harness commands, and you make
    Nothing is stopped without your yes.
    Before `ready` it records time and approximate token usage in the handoff, which later estimates use.
 4. A clean review and acceptance end with a local commit on the task branch and the task at `ready`; nothing is pushed until you ask for a PR.
-   Steer it in plain words: "ready for review", "run acceptance", "send it back", "accept it", "open a PR", "address the feedback", or "merge it".
-   The `harness:task` and `harness:pr` skills map these to status changes and run any missing verification or review first.
+   Steer it in plain words; [the reference](REFERENCE.md#steering-phrases) lists the phrases.
+   The `harness:task` and `harness:pr` skills map them to status changes and run any missing verification or review first.
 
 To run a command yourself without leaving Copilot, start the prompt with `!`, e.g. `!python3 .harness/harness.py task list`.
 
