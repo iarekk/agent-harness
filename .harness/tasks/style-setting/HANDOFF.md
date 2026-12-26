@@ -32,6 +32,7 @@ Follow-up after failed live acceptance on `29d5220`:
 ## Review and disposition
 
 Independent review of the follow-up: no blocking findings.
+Pull request: https://github.com/iarekk/agent-harness/pull/22
 
 - engine: 0.14.0
 - fingerprint: 3496d2937b5cc11dbc138ffa2ccb9b3884f1a7248d77362cf2aefc2a7e2a0343
