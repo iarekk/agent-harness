@@ -2,7 +2,7 @@
 
 ## Goal and scope
 
-- Budget: 30 minutes, unlimited tokens
+- Budget: 60 minutes, unlimited tokens
 
 Give a developer new to the harness one place to see the workflow, honest guidance on what to type for small, medium and large work, and install steps for new and existing projects.
 Add a cheat-sheet, glossary and troubleshooting section, and a stdlib test that fails when engine commands, statuses, transitions, skills, agents or quoted engine messages drift from the docs.
