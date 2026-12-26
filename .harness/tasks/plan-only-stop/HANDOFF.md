@@ -42,4 +42,20 @@ Remaining risks:
 
 ## User acceptance
 
+Passed by reading on commit fc5074e: all 13 criteria.
+A paper walk-through of the Small, Medium, Large, plan-only, "not yet", "open it" and manual flows matched the skills step for step.
+`test_docs` passed (8 tests), `version check` reported `0.13.1 -> 0.13.2 (patch)`, and both mermaid blocks and the other table rows are byte-identical to `main`.
+Deferred: a live smoke run of `/harness … plan only` and a "not yet" track answer, because skills take effect only after merge and `/skills reload`.
+Non-blocking wording notes for later:
+- the WORKFLOW question list omits the task id and title, which `harness:start` may ask for;
+- the split's closing line doesn't say what to do in a new conversation;
+- step 1 says "once the brief is approved" while a split has no single brief;
+- "not yet" in `harness:start` points to "open it", which is defined in the `harness` skill.
+
 ## Time and usage
+
+- Track: small, 13 acceptance criteria
+- Elapsed: 10 minutes
+- Tokens: about 3,027,000 (approximate)
+- Budget: 30 minutes, unlimited tokens
+- Overruns: none
