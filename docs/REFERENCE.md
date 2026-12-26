@@ -66,10 +66,11 @@ The coordinator normally starts them for you.
 
 ## Steering phrases
 
-Say these to the coordinator in plain words; the `harness:task`, `harness:uat`, `harness:pr` and `harness:setup` skills map them to commands and gates.
+Say these to the coordinator in plain words; the `harness:harness`, `harness:task`, `harness:uat`, `harness:pr` and `harness:setup` skills map them to commands and gates.
 
 | You say | What happens |
 | --- | --- |
+| "plan only", "just the brief", "don't open it yet" | It stops after you approve the brief, shows it and how to open it, and creates nothing. |
 | "where are we", "status" | It reports the task's status and a summary of the handoff. |
 | "ready for review", "review it" | It verifies if needed, runs an independent review, and continues to acceptance and `ready` if the review is clean. |
 | "run acceptance", "UAT", "try it as a user" | It runs user acceptance and moves the task to `ready` on a pass or a skip. |

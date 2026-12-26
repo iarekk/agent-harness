@@ -12,6 +12,7 @@ Run every command yourself; never ask the user to open a terminal.
    Mention advisories, such as a non-no-reply email or no required CI checks, in one line.
 1. Get a task id (lowercase slug), a title, the track (`small`, or `feature` for API, design, or rollout decisions), and an optional base branch.
    Ask only for what the request and conversation don't settle.
+   If the user answers "not yet" to the track, stop before step 3: create nothing, show the approved brief, and say how to continue, as the `harness` skill describes.
 2. Use the approved brief from this conversation.
    If a decision is still open, ask the user before writing anything.
 3. From the project's primary checkout run `python3 .harness/harness.py worktree new <id>`, adding `--base <branch>` if requested.
