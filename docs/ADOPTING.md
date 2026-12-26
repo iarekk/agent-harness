@@ -19,6 +19,93 @@ If a repo contains multiple stacks, use `generic` and add a real check for each 
 Plain `verify` works in CI with the checked-in Python engine; the project installs its toolchain and dependencies.
 The harness doesn't generate a CI workflow.
 
+### Start a new project
+
+Install the plugin first, as the [README](../README.md#try-it-on-one-project) describes.
+The steps below use the shared checkout at `~/dev/agent-harness`; use yours.
+Create the repository and make an initial commit, because `worktree new` needs a commit to branch from.
+If Git has no identity on this machine, the commit fails; set one first with `git config --global user.name "Your Name"` and `git config --global user.email you@example.com`.
+
+```sh
+mkdir my-app && cd my-app
+git init -b main
+printf '# My app\n' > README.md
+git add README.md && git commit -m "Initial commit"
+python3 ~/dev/agent-harness/engine/harness.py init
+```
+
+With no stack files at the root, `init` resolves to the `generic` profile and writes `"profile": "generic"` with an empty `checks` list to `harness.json`.
+It also writes `.harness/harness.py`, `.harness/.gitignore`, `AGENTS.md`, `docs/ARCHITECTURE.md`, `docs/adr/README.md`, and a starter `docs/UAT.md`.
+Without a GitHub remote it warns that `default branch protection could not be confirmed`; set up protection once the repository has one.
+Until you add a check, `verify` exits 2 with `harness: harness.json: configure at least one check before verifying`, and `doctor` exits 1 reporting the same.
+Add a real check, the command that runs your project's tests, for example:
+
+```json
+{
+  "schema": 1,
+  "profile": "generic",
+  "checks": [
+    { "name": "test", "argv": ["make", "test"] }
+  ]
+}
+```
+
+Then confirm it passes, check the setup, and commit the adoption files:
+
+```sh
+python3 .harness/harness.py verify
+python3 .harness/harness.py doctor
+git add . && git commit -m "Adopt the harness"
+```
+
+`verify` prints `[test] PASS` for a passing check, and `doctor` exits 0 with `[config] harness.json: 1 check(s)`.
+Commit before your first task: `worktree new` refuses with `Commit or stash pending changes, or choose an explicit --base` while the adoption files are uncommitted, and in a repository with no commits Git refuses with `fatal: Needed a single revision`.
+Then follow [the first-task guide](CONCEPTS.md), or [the workflow](WORKFLOW.md) for what to type.
+
+### Add to an existing project
+
+Install the plugin first, as the [README](../README.md#try-it-on-one-project) describes, or say "set up the harness" in Copilot and let the `harness:setup` skill do these steps.
+Start with a read-only report from the project root:
+
+```sh
+python3 ~/dev/agent-harness/engine/harness.py doctor
+```
+
+`doctor` never writes, works before adoption, and exits 1 listing what is missing, such as `[engine] .harness/harness.py: missing; run init`.
+Before adoption its `[config]` line also reports `harness.json: invalid or missing` with a `No such file or directory` detail; that is expected, because `init` creates the file.
+It also reports what would fail at pull request time, such as push access and branch protection, so fix those before your first task.
+Adopt on its own branch from the up-to-date default branch, so the change gets reviewed like any other:
+
+```sh
+git switch -c adopt-harness
+python3 ~/dev/agent-harness/engine/harness.py init
+```
+
+Without `--profile`, `init` detects a single stack at the root.
+When it finds more than one, such as `mix.exs` next to `pyproject.toml`, it exits 2 without writing anything: `harness: Multiple stacks detected; choose --profile explicitly`.
+Choose one with `--profile`, usually `generic` for a mixed repository, and add a check for each part:
+
+```sh
+python3 ~/dev/agent-harness/engine/harness.py init --profile generic
+```
+
+`init` keeps what you already have.
+An existing `AGENTS.md` keeps its text, and the harness appends its managed block between the `agent-harness` markers; only that block is ever refreshed.
+An existing `docs/ARCHITECTURE.md` or `docs/UAT.md` is left unchanged, and only missing files are added.
+Profile checks are starting points: replace them in `harness.json` with the commands your project really runs, such as the test command CI uses, and add lint or build steps when useful.
+Once `harness.json` exists, `init` refuses a different `--profile`; edit the checks directly instead.
+Then verify, check the setup again, and open a pull request for the adoption:
+
+```sh
+python3 .harness/harness.py verify
+python3 .harness/harness.py doctor
+git add . && git commit -m "Adopt the harness"
+```
+
+Review the `AGENTS.md` diff before committing, and fill `docs/ARCHITECTURE.md` with the project's entry points if it was a placeholder.
+
+### Configure checks
+
 `harness.json` contains a `schema` (currently `1`), a descriptive `profile`, and an ordered array of checks.
 Each check has a unique `name`, an `argv` array, and an optional `timeout_seconds` (default 300 per check).
 Commands run from the project root, without a shell.

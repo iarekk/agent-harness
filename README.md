@@ -45,7 +45,9 @@ Agents commit only to the task branch (locally: the brief when the task starts, 
 | Task briefs and handoffs | `.harness/tasks/<id>/` on the task branch, committed | Reach the pull request and stay in Git history. Public, so no secrets, local paths, or private data. |
 | Task status and evidence | `.harness/state/<id>/` in the project's primary checkout, ignored by Git | Local working state shared by every worktree, deleted when the finished task is cleaned up. |
 
-Start with [the first-task guide](docs/CONCEPTS.md), then use [the adoption guide](docs/ADOPTING.md) to add a second project.
+Start with [the first-task guide](docs/CONCEPTS.md), then use [the adoption guide](docs/ADOPTING.md) to start a new project or add the harness to an existing one.
+[The workflow](docs/WORKFLOW.md) shows the statuses, roles, your decision points, and what to type for small, medium and large work.
+[The reference](docs/REFERENCE.md) lists every command, skill, agent and steering phrase, with a glossary and troubleshooting.
 [Architecture](docs/ARCHITECTURE.md) and [decision records](docs/adr/) explain the implementation and trade-offs.
 
 ## What the pilots showed

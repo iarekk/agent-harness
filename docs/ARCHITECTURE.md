@@ -7,6 +7,7 @@
 | `engine/harness.py` | Stdlib-only CLI. It adopts a project, runs its checks, manages record state, writes review patches, and wraps Git worktrees. It has no Copilot dependency. |
 | `harness.json` | This repo's own verification config and version gate (the engine's `VERSION` and `plugin.json` must agree and bump together). Other projects define their own. |
 | `tests/test_engine.py` | Integration tests against disposable Git repositories and worktrees. |
+| `tests/test_docs.py` | Drift checks for `docs/WORKFLOW.md` and `docs/REFERENCE.md`: it imports the engine to compare their commands, state diagram and quoted engine messages with the parser, `NEXT_STATUS` and the engine source, and lists `skills/` and `agents/` to compare the skills and agents. |
 | `docs/UAT.md` | This repo's user acceptance scenarios: adopting the harness in a throwaway project and driving a task with the engine CLI. |
 | `.github/workflows/ci.yml` | Runs the unit tests on the latest Ubuntu with Python 3.10 and the newest stable 3.x for pull requests and pushes to `main`. On pull requests a `version` job runs `version check` against the PR's base with full history. The `tests` job is the single required check and fails unless every Python leg succeeds and, on pull requests, the version check passes. |
 

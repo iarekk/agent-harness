@@ -19,6 +19,52 @@ Keep logs under the ignored `.harness/state/<id>/uat/` of this repository's prim
 
 ## Scenarios
 
+### Follow the install guide
+
+Run the steps in `docs/ADOPTING.md` the way a newcomer would, with `"$E"` in place of the shared checkout's engine.
+
+- Given: `E` set to the engine under test.
+- When, for "Start a new project", with a check that exists in the throwaway project in place of `make test`:
+
+  ```sh
+  cd "$(mktemp -d)" && git init -q -b main && git config user.email uat@example.invalid && git config user.name UAT
+  python3 "$E" worktree new too-early; echo "worktree new: $?"   # expect: 2, no commit yet
+  printf '# My app\n' > README.md && git add README.md && git commit -qm "Initial commit"
+  python3 "$E" init && cat harness.json
+  python3 "$E" verify; echo "verify: $?"
+  python3 "$E" doctor; echo "doctor: $?"
+  printf '{"schema": 1, "profile": "generic", "checks": [{"name": "test", "argv": ["python3", "-c", "print(\\"ok\\")"]}]}\n' > harness.json
+  python3 "$E" verify && python3 "$E" doctor
+  python3 "$E" worktree new early; echo "worktree new: $?"       # expect: 2, adoption files uncommitted
+  git add . && git commit -qm "Adopt the harness" && python3 "$E" worktree new first
+  ```
+
+- Then: the first `worktree new` exits 2 with Git's `fatal: Needed a single revision`; `harness.json` has `"profile": "generic"` and `"checks": []`; `verify` exits 2 with `harness: harness.json: configure at least one check before verifying`; `doctor` exits 1 with the same message on its `[config]` line.
+  With the check, `verify` prints `[test] PASS` and `doctor` exits 0 with `[config] harness.json: 1 check(s)`; `worktree new early` exits 2 with `Commit or stash pending changes, or choose an explicit --base`; after the commit, `worktree new first` prints the new worktree's path.
+- When, for "Add to an existing project", in a project with two stacks and its own guidance:
+
+  ```sh
+  cd "$(mktemp -d)" && git init -q -b main && git config user.email uat@example.invalid && git config user.name UAT
+  printf '# My project\n\nUse tabs.\n' > AGENTS.md && mkdir docs
+  printf '# Map\n\nOur own map.\n' > docs/ARCHITECTURE.md && printf '# UAT\n\nOur scenarios.\n' > docs/UAT.md
+  printf '[project]\nname = "x"\n' > pyproject.toml && printf 'defmodule X.MixProject do\nend\n' > mix.exs
+  git add . && git commit -qm "Existing project"
+  python3 "$E" doctor; echo "doctor: $?"; git status --porcelain
+  git switch -q -c adopt-harness
+  python3 "$E" init; echo "init: $?"; git status --porcelain
+  python3 "$E" init --profile generic && git status --porcelain && git diff AGENTS.md
+  git diff --quiet docs/ARCHITECTURE.md docs/UAT.md && echo "docs unchanged"
+  python3 "$E" init --profile python; echo "init: $?"
+  printf '{"schema": 1, "profile": "generic", "checks": [{"name": "test", "argv": ["python3", "-c", "print(\\"ok\\")"]}]}\n' > harness.json
+  python3 "$E" verify && python3 "$E" doctor
+  ```
+
+- Then: `doctor` exits 1 with `[engine] .harness/harness.py: missing; run init` and writes nothing; `init` without `--profile` exits 2 with `harness: Multiple stacks detected; choose --profile explicitly` and writes nothing.
+  `init --profile generic` modifies only `AGENTS.md`, adding `.harness/`, `docs/adr/` and `harness.json`; the `AGENTS.md` diff only appends the managed block after `# My project` and `Use tabs.`, and the script prints `docs unchanged`.
+  `init --profile python` exits 2 with `harness.json exists; edit project checks directly to change profiles`; with the real check, `verify` passes and `doctor` exits 0.
+- And: where the Mermaid CLI (`mmdc`) is installed, each `mermaid` block in `docs/WORKFLOW.md`, saved to its own file outside the repository, renders with `mmdc -i <file> -o <file>.svg -q` and exit code 0.
+  Where it isn't installed, record this step as skipped and check the diagrams in GitHub's file view instead.
+
 ### Adopt the harness and take a task through the lifecycle
 
 - Given: an empty Git repository with a committed file `sample` containing `ready`, and `E` set to the engine under test.
