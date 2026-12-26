@@ -19,7 +19,7 @@ import threading
 import time
 
 
-VERSION = "0.13.1"
+VERSION = "0.13.2"
 SOURCE = Path(__file__).resolve()
 ENGINE = ".harness/harness.py"
 CONFIG = "harness.json"

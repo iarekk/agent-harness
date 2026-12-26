@@ -10,6 +10,11 @@ When resuming a task, read `task show` and `HANDOFF.md` and continue from the re
 
 1. Establish the base and scope.
    Use `harness:planner` to propose acceptance criteria; get user decisions on meaningful scope or behavior questions.
+   If the request asks to plan without opening a task ("plan only", "don't open it yet", "just the brief"), or the user answers "not yet" when asked for the track in step 2, stop once the brief is approved.
+   Show the final brief in full, say that nothing was created and that it exists only in this conversation, and end with: `To open it here, say "open it" or run /harness:start <id> --track <small|feature>. In a new conversation, paste this brief first.`
+   When the plan splits the work into several tasks, show each task's scope instead of a single brief, still say that nothing was created, and end with: `Open each task with its own /harness <request>, merging a task before starting one that depends on it.`
+   Don't run `worktree new` or `task new`, and don't commit.
+   On "open it", continue with step 2.
 2. Open the task as described in the `harness:start` skill: worktree, task record, approved brief committed on the task branch, the user's explicit agreement recorded with `task approve` for each flagged high-risk category, `in-progress`.
    Ask the user to run `/cwd <worktree>` so later tools and subagents start there.
 3. Delegate implementation to the `harness:implementer` subagent, started in the background, with the absolute worktree path and the brief's absolute path, then start the watchdog below.

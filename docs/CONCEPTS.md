@@ -42,12 +42,12 @@ Parallelize only when several tasks could also be done independently by people.
 Start `copilot` in the project's primary checkout.
 The default agent is the coordinator: it runs the harness commands, and you make the decisions.
 
-1. Select `harness:planner` with `/agent` and describe the feature.
-   Settle any open decisions it raises, then switch back to the default agent.
-2. Run `/harness:start <id> --track feature` (or `small`).
-   The coordinator offers a time budget (`1h`, `2h`, `3h`, a number of minutes, `unlimited`, or an estimate it works out from the brief's criteria and past handoffs, showing its basis), creates the worktree, writes and commits the approved brief, asks you to agree to each high-risk category the brief flags (such as `auth` or `migrations`) and records your answer with `task approve`, and moves the task to `in-progress`.
+1. Send `/harness <describe the feature>`.
+   The coordinator plans it with the planner; settle any open decisions it raises, then approve the brief.
+2. The coordinator asks for the track, `feature` or `small`, or "not yet" to stop with the approved brief and create nothing.
+   It offers a time budget (`1h`, `2h`, `3h`, a number of minutes, `unlimited`, or an estimate it works out from the brief's criteria and past handoffs, showing its basis), creates the worktree, writes and commits the approved brief, asks you to agree to each high-risk category the brief flags (such as `auth` or `migrations`) and records your answer with `task approve`, and moves the task to `in-progress`.
    Paste the `/cwd <path>` line it gives you.
-3. Run `/harness` to implement, verify, review, and accept.
+3. Send `/harness` to continue: implement, verify, review, and accept.
    It delegates to the implementer, reviewer, and acceptance role and stops for your decisions.
    The coordinator owns the full task run; selecting the implementer directly gets you the same focused handoff unless you explicitly ask it to verify.
    While the implementer works in the background, the coordinator checks in on a schedule: it warns you at 80% of a budget, and at 100% asks whether to extend the budget, let the agent finish, or stop it.
@@ -57,6 +57,8 @@ The default agent is the coordinator: it runs the harness commands, and you make
 4. A clean review and acceptance end with a local commit on the task branch and the task at `ready`; nothing is pushed until you ask for a PR.
    Steer it in plain words; [the reference](REFERENCE.md#steering-phrases) lists the phrases.
    The `harness:task` and `harness:pr` skills map them to status changes and run any missing verification or review first.
+
+To select the planner and open the task yourself, see [Drive each step yourself](WORKFLOW.md#drive-each-step-yourself).
 
 To run a command yourself without leaving Copilot, start the prompt with `!`, e.g. `!python3 .harness/harness.py task list`.
 

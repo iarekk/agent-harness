@@ -85,7 +85,7 @@ The coordinator stops and asks you at these points; everything else runs without
 | Decision | Skill that asks | When |
 | --- | --- | --- |
 | Approve brief | `harness:harness` / `harness:start` | After the planner proposes a brief, once its open decisions are settled. |
-| Track | `harness:start` | When opening the task: `small`, or `feature` when a lasting design or rollout decision is needed. |
+| Track | `harness:harness` / `harness:start` | When opening the task: `small`, or `feature` when a lasting design or rollout decision is needed; "not yet" stops with the approved brief and creates nothing. |
 | Base not merged | `harness:start` | When `worktree new` warns that the requested base isn't merged into the default branch. |
 | Budget | `harness:start` | When opening the task: `1h`, `2h`, `3h`, a number of minutes, `unlimited`, or an estimate with its basis. |
 | High-risk approval | `harness:start` / `harness:task` | For each category the brief flags, and again if a role or the `ready` gate reports an unapproved one. |
@@ -114,24 +114,23 @@ The track changes four things:
 Everything else is the same for both tracks: the worktree, the gates, the independent review and the user acceptance.
 
 In the prompt blocks below, send each line as its own message.
-After `/harness:start`, paste the `/cwd <path>` line it gives you before running `/harness`, so later tools start in the task's worktree.
+Each task starts with one `/harness <request>` line.
+The coordinator plans it with the planner, then asks you, in order:
+
+1. Approve the brief.
+2. Choose the track; "not yet" stops with the approved brief and creates nothing.
+3. Choose the budget.
+4. Agree to each high-risk category the brief flags.
+
+Then paste the `/cwd <path>` line it gives you, so later tools start in the task's worktree, and send `/harness` to continue.
 
 ### Small
 
 A bug fix or a contained change with clear expected behavior.
-Let the planner draft the brief, approve it, then open and run the task:
+Describe it in one prompt, approve the brief, and choose `small`:
 
 ```text
-/agent harness:planner
-Trim surrounding whitespace from the name before formatting the greeting; a blank name should say "Hello, stranger!".
-```
-
-Switch back to the default agent with `/agent`: with no argument it lists your agents, and **Default** goes back to Copilot's own agent.
-Then:
-
-```text
-/harness:start trim-names --track small
-/harness
+/harness Trim surrounding whitespace from the name before formatting the greeting; a blank name should say "Hello, stranger!".
 ```
 
 When the task is `ready`, publish it in plain words:
@@ -145,18 +144,10 @@ merge it
 
 Work that spans a few files or a module, such as a new command or an endpoint.
 Use `feature` only when the task needs a lasting design or rollout decision, such as an API shape, a configuration format or a migration; otherwise use `small`, however many files it touches.
-Ask the planner to name the decisions, settle them, and approve the brief:
+Ask for the decisions to be named, settle them, approve the brief, and choose the track that matches:
 
 ```text
-/agent harness:planner
-Add a CSV export to the report page, and name any decision about the file format or column names that later work will depend on.
-```
-
-Switch back to the default agent with `/agent` (choose **Default**), then open it with the track that matches:
-
-```text
-/harness:start csv-export --track feature
-/harness
+/harness Add a CSV export to the report page, and name any decision about the file format or column names that later work will depend on.
 ```
 
 Steer it while it runs, for example:
@@ -171,23 +162,16 @@ send it back
 
 Work too big for one review, such as a new subsystem.
 Split it into tasks that can each be reviewed, accepted and merged on their own, and run them one after another, or in parallel only when they don't depend on each other.
-Ask the planner for the split first, then plan each task separately:
+Ask for the split first; "plan only" returns it without opening a task:
 
 ```text
-/agent harness:planner
-Split replacing the report page with a dashboard into independently shippable tasks, in order, each with its own acceptance criteria.
+/harness Split the reporting dashboard into independently shippable tasks; plan only.
 ```
 
-Then plan and open the first task the same way as medium work, choosing its track on its own merits:
+Then open each task with its own `/harness <request>`, choosing its track on its own merits:
 
 ```text
-/agent harness:planner
-Plan the first task from that split: the dashboard data endpoint.
-```
-
-```text
-/harness:start dashboard-endpoint --track feature
-/harness
+/harness Build the dashboard data endpoint from that split.
 ```
 
 Merge it before starting a task that depends on it, so each pull request contains one task's change:
@@ -197,3 +181,26 @@ ship it
 ```
 
 There's no record linking the tasks; keep the split in your own tracker or in each brief's goal.
+
+### Drive each step yourself
+
+You can also run the planner and the opening step yourself.
+Select the planner, describe the task, and approve its brief:
+
+```text
+/agent harness:planner
+Trim surrounding whitespace from the name before formatting the greeting; a blank name should say "Hello, stranger!".
+```
+
+Switch back to the default agent with `/agent`: with no argument it lists your agents, and **Default** goes back to Copilot's own agent.
+Then open the task, paste the `/cwd <path>` line it gives you, and continue:
+
+```text
+/harness:start trim-names --track small
+/harness
+```
+
+This path helps in two cases:
+
+- shaping a brief over many turns in the planner's own context, which keeps the coordinator's conversation short;
+- opening an already approved brief with a chosen id and track in one command.
