@@ -17,12 +17,23 @@ Focused checks, from the task worktree:
 - `git --no-pager diff --check` — passed.
 - `python3 .harness/harness.py verify --task` — passed all 71 tests on the revised snapshot, and the review gate accepted the evidence.
 
+Follow-up after failed live acceptance on `29d5220`:
+
+- Made bare `open it` stop after offering checked editable defaults and again after asking for a time budget, with no writes in either turn.
+- Required a final read-only collision check after the budget answer; a late collision prompts for a checked replacement, and an unresolved or unverified check stops creation.
+- Kept the normal pasted-command sequence and required an actual time budget answer before `task new`, even without an interactive question form.
+- Added a prompt regression test and UAT assertions for tool attempts and changes to refs, worktrees, task documents, and state at each pause.
+- `PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests -p test_docs.py` — passed, 12 tests.
+- `git --no-pager diff --check` — passed.
+- `python3 .harness/harness.py verify --task` — passed all 72 tests on the follow-up, and the review gate accepted the fresh evidence.
+- No new approval category identified.
+
 ## Review and disposition
 
-Independent re-review: no blocking findings.
+Independent review of the follow-up: no blocking findings.
 
 - engine: 0.14.0
-- fingerprint: 8d0811e3ab4742852bb7170cdcfbb0818f6ffbab7775b092edb7b975525f8dfe
+- fingerprint: 3496d2937b5cc11dbc138ffa2ccb9b3884f1a7248d77362cf2aefc2a7e2a0343
 
 1. Verified result-first guidance in all 12 skills and four agent prompts; fixed the original direct-invocation gap.
 2. Verified the uncertainty and missing-evidence guidance across the same prompts.
@@ -31,17 +42,24 @@ Independent re-review: no blocking findings.
 5. Verified the matching placeholder label and runnable example in the prompt and documentation test.
 6. Verified the read-only collision check in the prompt; runtime behavior requires acceptance.
 7. Verified the full-brief and no-write instructions, and that multi-brief and generic syntax are unchanged.
-8. Verified editable defaults, a fresh check and no silent substitution before normal start.
-9. Verified matching version declarations and 71 passing tests; committed version check and live trials follow.
+8. Verified explicit no-write pauses for editable defaults and budget, a fresh collision check, no silent substitution, and the normal explicit-command path in the prompts.
+9. Verified matching version declarations and 72 passing tests; the follow-up version check and live trials follow.
 
 The documentation test checks command shape, not live behavior; the live scenario covers continuation and scrutiny.
 
 ## User acceptance
 
-Live sampling of all five roles, including missing reviewer evidence and a mandatory coordinator question, was not run.
-Fresh-session direct helper replies, both kinds of missing test coverage, and the applicable but unexercisable probe were added to the UAT scenario and were not run live.
-Live plan-only, "not yet", collision, and "open it" trials were not run.
-These require an isolated Copilot session with the changed plugin loaded; focused tests check prompt text, command shape, and engine argument compatibility, not Copilot behavior.
-Use the new `docs/UAT.md` scenario to exercise runtime behavior; slug availability is local and can change between checks.
+The acceptance role recorded a failed live trial on `29d5220` in isolated Copilot prompt-mode sessions.
+Criteria 1, 2, 4, 5, 6, 7 and 9 passed: all five roles were sampled, the reviewer and acceptance probes reported evidence gaps, and both plan-only paths printed a concrete placeholder command without writes.
+Each of the four pre-close collision types produced a different slug without writes.
+The committed version check passed for `0.13.2` to `0.14.0`.
+
+Criteria 3 and 8 failed: `open it` opened a worktree and assigned a budget without first offering editable defaults or asking the budget question.
+With a late collision, it attempted worktree creation before offering a replacement.
+Fresh command replay reached `planned`; finishing it was not run because commit permission was unavailable in the isolated session.
+Interactive question forms were not exercised in this prompt-mode trial.
+
+Live acceptance was not rerun on the follow-up prompts.
+Re-run the continuation and command-replay trials in `docs/UAT.md` with the updated plugin loaded; the focused regression checks prompt text, not live tool behavior.
 
 ## Time and usage

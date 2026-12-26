@@ -20,7 +20,11 @@ When resuming a task, read `task show` and `HANDOFF.md` and continue from the re
    For a single brief, use the plan-only close below.
    When the plan splits the work into several tasks, show each task's scope instead of a single brief, still say that nothing was created, and end with: `Open each task with its own /harness <request>, merging a task before starting one that depends on it.`
    Don't run `worktree new` or `task new`, and don't commit.
-   On "open it", continue with step 2, offering the proposed slug and track as editable defaults for a single brief.
+   A bare "open it" after a single-brief plan-only close requests continuation, not confirmation of a slug, track, or budget.
+   Follow the `harness:start` skill's "Resume a single-brief proposal" instructions: run read-only preflight and the collision check, present editable defaults or a checked replacement, then end the turn without writes.
+   Wait for the user's confirmation in a later turn, then ask for a time budget and end that turn without writes too.
+   If the interactive question form is unavailable, ask in a plain reply and still wait; do not choose for the user.
+   Do not open the task until the user answers the budget question and the confirmed slug passes a fresh read-only collision check.
 2. Open the task as described in the `harness:start` skill: worktree, task record, approved brief committed on the task branch, the user's explicit agreement recorded with `task approve` for each flagged high-risk category, `in-progress`.
    Ask the user to run `/cwd <worktree>` so later tools and subagents start there.
 3. Delegate implementation to the `harness:implementer` subagent, started in the background, with the absolute worktree path and the brief's absolute path, then start the watchdog below.

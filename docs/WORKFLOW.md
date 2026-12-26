@@ -148,7 +148,11 @@ The close uses a concrete slug and the recommended or confirmed track, for examp
 > To open it here, say "open it" or run `/harness:start concise-replies --track feature`.
 > In a new conversation, paste this brief first.
 
-On "open it", the coordinator offers the same slug and track as editable defaults, rechecks the slug, and offers a replacement if it is now occupied.
+Saying "open it" requests continuation; it does not confirm the slug, track, or budget.
+After read-only preflight and a collision check, the coordinator offers the slug and track as editable defaults, or offers a checked replacement if the slug is occupied, and waits for your confirmation without writing anything.
+It then asks for a time budget and again waits without writing anything, even if it has to ask in a plain reply.
+It rechecks the confirmed slug before creating anything and stops if a collision is unresolved or a check is unverified.
+Pasting the command with a concrete slug and track supplies those two values and uses the normal budget question.
 Normal start preflight and approval requirements still apply.
 For a split into multiple tasks, see [Large](#large).
 

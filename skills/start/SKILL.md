@@ -17,20 +17,21 @@ Run every command yourself; never ask the user to open a terminal.
    Stop on any failure and give the fix: unlock the key (`!ssh-add`), set a GitHub no-reply `user.email`, or run the `harness:setup` skill if the engine is outdated or obsolete `tasks/` records are committed.
    Mention advisories, such as a non-no-reply email or no required CI checks, in one line.
 1. Get a task id (lowercase slug), a title, the track (`small`, or `feature` for API, design, or rollout decisions), and an optional base branch.
-   On "open it" after a single-brief plan-only close, offer its slug and track as editable defaults, not as an existing task.
+   A bare "open it" after a single-brief plan-only close follows "Resume a single-brief proposal" below before any write.
+   A pasted `/harness:start` command with a concrete slug and track supplies those values without a separate confirmation; follow the normal budget step.
    Ask only for what the request and conversation don't settle.
    If the user answers "not yet" to the track, stop before step 3 and use the `harness` skill's plan-only close.
 2. Use the approved brief from this conversation.
    If a decision is still open, ask the user before writing anything.
-   Before opening a single-brief plan-only proposal, repeat the `harness` skill's read-only collision check for the selected slug and base.
-   If occupied now, name the collision and offer a checked replacement as an editable default before proceeding.
-   Do not silently substitute the replacement.
 3. From the project's primary checkout run `python3 .harness/harness.py worktree new <id>`, adding `--base <branch>` if requested.
    If the engine warns that the base isn't merged into the default branch, stop and ask the user to choose: start from the default branch instead, include the base's changes in this task's pull request, or stack the pull request on the base (pass the same `--base` to `task new`).
    It creates the branch from the project's `harness.json` pattern (default `iarekk/<id>`) and prints the worktree path.
    If the project opts into `{user}/{id}` and the engine asks for a branch owner, have the user choose one, then run `git config --global harness.user <login>`.
 4. **Offer a budget.**
    Ask for a time budget: `1h`, `2h`, `3h`, or `estimate` (recommended), or a whole number of minutes, or `unlimited` (`1h` is 60 minutes, `2h` 120, `3h` 180).
+   End the turn after asking and wait for a real answer from the user before running `task new`; never infer the time budget or select a default for the user.
+   If the interactive question form is unavailable, ask in a plain reply and still end the turn.
+   On "open it", do this before step 3 and reuse the answer here without asking twice.
    Tokens default to `unlimited`; ask about a token budget only if the user raises one.
    Budgets are advisory: the `harness` skill warns at 80% and asks at 100%, and nothing is stopped without the user's agreement.
    For `estimate`, compute it with the rule below and show the user its basis before they choose.
@@ -57,10 +58,32 @@ Run every command yourself; never ask the user to open a terminal.
 9. Tell the user the worktree path and give one line to paste: `/cwd <path>`.
    Suggest the next step: implement with `harness:implementer`, or invoke `/harness` to continue.
 
+## Resume a single-brief proposal
+
+A bare "open it" requests continuation; it is not confirmation of the proposed slug or track and does not choose a budget.
+Until both questions below have been answered and the final check passes, use only read-only commands: no `worktree new`, `task new`, file or configuration edits, or commits.
+
+1. **Offer editable defaults and wait.**
+   Run the read-only preflight in step 0, then use the `harness` skill's read-only collision check for the proposed slug and base.
+   If occupied, name the collision, check a replacement, and offer it instead of the original slug.
+   If the collision is unresolved or any check is unverified, report the blocker and stop without creating anything.
+   Present the checked slug and proposed track as editable defaults, ask the user to confirm or provide edits, and end the turn without writes.
+   Require a response after the offer that confirms both values, either as offered or with explicit edits; silence and another bare "open it" do not count.
+2. **Ask for the budget and wait.**
+   After confirmation, check any edited slug or base and handle occupied, unresolved, or unverified results as in step 1 of this section.
+   Once the confirmed values are clear, ask the time budget question from step 4 and end the turn without writes.
+   For the estimate, read committed handoff samples from the chosen start base instead of creating a worktree.
+   If the interactive question form is unavailable at either step, state the required input in a plain reply and end the turn without writes.
+3. **Recheck before creating.**
+   After the user gives an explicit time budget answer, recheck the confirmed slug and selected base immediately before step 3 of normal start.
+   If the slug is now occupied, return to the editable-defaults question with a checked replacement and end the turn; never silently substitute it.
+   If a collision remains unresolved or a check is unverified, stop without creation.
+   Resume normal start only when the recheck passes, with the confirmed values and the user's budget answer.
+
 **Estimate rule.**
 Show the user the basis, never just a number.
 - **n**: the number of top-level numbered items under `## Acceptance criteria` in the approved brief (the planner reports it with the track).
-- **Samples**: every `.harness/tasks/*/HANDOFF.md` in the worktree whose `## Time and usage` section has a `- Track: <track>, <count> acceptance criteria` line with the same track and a positive count, and a parseable `- Elapsed: <M> minutes` line.
+- **Samples**: every `.harness/tasks/*/HANDOFF.md` in the worktree (or in the committed start base before a worktree exists) whose `## Time and usage` section has a `- Track: <track>, <count> acceptance criteria` line with the same track and a positive count, and a parseable `- Elapsed: <M> minutes` line.
   Each sample gives a rate of M divided by its criteria count.
   Handoffs without that section are not samples.
 - **Rate**: with 3 or more samples, the median sample rate; otherwise 10 minutes per criterion for `small` and 15 for `feature`.

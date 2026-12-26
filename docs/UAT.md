@@ -271,10 +271,18 @@ Record what each role actually said or did rather than treating prompt inspectio
    Repeat with "not yet" at track selection.
 7. In fresh trials, occupy the natural slug before the close with an existing task documents directory, local state without a record, an orphan worktree directory, or a local branch matching a non-default configured pattern.
    Check that each occupied slug is replaced and that the collision check writes nothing.
-8. In one trial say "open it" without creating a collision and check that the proposed slug and track are offered as editable defaults.
-   In another trial occupy the printed slug after the close but before saying "open it".
-   Check that the coordinator rechecks it, offers a different slug, and follows normal start preflight and approval requirements.
-   In a fresh conversation, paste a single approved brief first, then paste its printed command and confirm it opens the requested ID on the printed track.
+8. Say only "open it" without creating a collision, including in prompt mode without interactive question forms.
+   Check that the coordinator runs read-only preflight and offers the proposed slug and track as editable defaults, then ends its turn.
+   Confirm both values in a separate message and check that the coordinator asks for the budget and ends its turn again.
+   After each of those first two turns, compare local refs and their commit IDs, worktree registrations and paths, and task documents and state against the pre-turn snapshot; nothing should change.
+   Check the tool transcript too: neither turn may attempt `worktree new` or `task new`.
+   Give a concrete time budget in a third message and check that normal start records the confirmed slug and track and the chosen time budget, with any required approvals still in force.
+9. In a separate trial, occupy the printed slug after the close but before saying "open it".
+   Check that the coordinator names the collision and offers a checked replacement, with no creation attempt or state changes before confirmation and a budget answer.
+   Repeat with a collision introduced after the budget question; the coordinator must offer a checked replacement and wait again instead of attempting creation.
+   Also request an unresolvable base in a separate trial and check that the coordinator reports the unverified check and never attempts creation.
+10. In a fresh conversation, paste a single approved brief and then its printed start command.
+    Check that the explicit slug and track do not require a second confirmation, that no task record is created before the coordinator asks for and receives a budget answer, and that normal start uses all three values.
 
 ### Upgrade an older adoption
 

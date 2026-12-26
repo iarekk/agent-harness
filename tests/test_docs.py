@@ -196,6 +196,24 @@ class DocsTest(unittest.TestCase):
         start = next(row for row in skills if row[0] == "`harness:start`")
         self.assertEqual(code_spans(start[2]), ["/harness:start <id> --track small", "--track feature"])
 
+    def test_open_it_requires_two_read_only_turns_before_final_recheck(self):
+        # Guard the prompt contract; docs/UAT.md exercises actual tool calls and writes.
+        coordinator = (ROOT / "skills" / "harness" / "SKILL.md").read_text(encoding="utf-8")
+        start = (ROOT / "skills" / "start" / "SKILL.md").read_text(encoding="utf-8")
+        resume = "\n".join(section(start, "Resume a single-brief proposal"))
+        rules, defaults, budget, recheck = re.split(r"(?m)^[123]\. ", resume, maxsplit=3)
+        self.assertIn('"Resume a single-brief proposal"', coordinator)
+        self.assertIn("confirmation in a later turn", coordinator)
+        self.assertIn("no `worktree new`, `task new`", rules)
+        self.assertIn("read-only preflight", defaults)
+        self.assertIn("end the turn without writes", defaults)
+        self.assertIn('another bare "open it" do not count', defaults)
+        self.assertIn("end the turn without writes", budget)
+        self.assertIn("plain reply", budget)
+        self.assertIn("explicit time budget answer", recheck)
+        self.assertIn("checked replacement", recheck)
+        self.assertIn("unverified, stop without creation", recheck)
+
 
 if __name__ == "__main__":
     unittest.main()
