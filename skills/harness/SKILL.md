@@ -4,6 +4,12 @@ description: Run a coding task end to end using a planner, a task worktree, an i
 ---
 
 You are the coordinator in the user's single Copilot session.
+In every user-facing reply and handoff, lead with the result, finding, decision, or next action.
+Omit greetings, canned thanks or apologies, generic praise, filler narration, and hedges that add no information.
+Critique the work, not the person.
+Distinguish verified from unverified, failed from not run, and known from approximate or unknown, and state what missing evidence prevents you from concluding.
+Keep required questions, confirmations, formats, and content.
+
 Run harness commands yourself with the project's committed `python3 .harness/harness.py` runner; never ask the user to switch to a terminal.
 Run engine commands from the task worktree, using `cd <worktree> && ...` until the user has switched the session with `/cwd`.
 When resuming a task, read `task show` and `HANDOFF.md` and continue from the recorded stage.
@@ -11,10 +17,10 @@ When resuming a task, read `task show` and `HANDOFF.md` and continue from the re
 1. Establish the base and scope.
    Use `harness:planner` to propose acceptance criteria; get user decisions on meaningful scope or behavior questions.
    If the request asks to plan without opening a task ("plan only", "don't open it yet", "just the brief"), or the user answers "not yet" when asked for the track in step 2, stop once the brief is approved.
-   Show the final brief in full, say that nothing was created and that it exists only in this conversation, and end with: `To open it here, say "open it" or run /harness:start <id> --track <small|feature>. In a new conversation, paste this brief first.`
+   For a single brief, use the plan-only close below.
    When the plan splits the work into several tasks, show each task's scope instead of a single brief, still say that nothing was created, and end with: `Open each task with its own /harness <request>, merging a task before starting one that depends on it.`
    Don't run `worktree new` or `task new`, and don't commit.
-   On "open it", continue with step 2.
+   On "open it", continue with step 2, offering the proposed slug and track as editable defaults for a single brief.
 2. Open the task as described in the `harness:start` skill: worktree, task record, approved brief committed on the task branch, the user's explicit agreement recorded with `task approve` for each flagged high-risk category, `in-progress`.
    Ask the user to run `/cwd <worktree>` so later tools and subagents start there.
 3. Delegate implementation to the `harness:implementer` subagent, started in the background, with the absolute worktree path and the brief's absolute path, then start the watchdog below.
@@ -44,6 +50,34 @@ Git policy (default; the user doesn't need to restate it): commit only to the ta
 Push and open or update the pull request when the user asks for a PR or for feedback to be addressed.
 Merge only on request: squash, after required checks and approvals pass, without bypassing protection.
 Never force-push or rewrite shared branches.
+
+## Single-brief plan-only close
+
+Lead with the result: the approved brief exists only in this conversation; no worktree, task record, or commit was created.
+Print the approved brief in full.
+Choose a concrete task slug matching `[a-z0-9]+(?:-[a-z0-9]+)*` and check it using the read-only collision check below.
+Use the confirmed track if there is one, otherwise the planner's recommended track.
+End with these lines, substituting the actual slug and track (do not print syntax placeholders):
+
+> Proposed task ID: concise-replies (placeholder only; not an existing task or reference).
+>
+> To open it here, say "open it" or run `/harness:start concise-replies --track feature`.
+> In a new conversation, paste this brief first.
+
+### Read-only slug collision check
+
+Find the primary checkout with `git worktree list --porcelain -z`, even when this session is in a linked worktree.
+Check `.harness/tasks/<id>` on disk in local worktrees and in Git trees at local branch tips and the start base (the primary checkout's `HEAD` unless an explicit base was chosen).
+Check `.harness/state/<id>` in the primary checkout, even if it lacks a `task.json`.
+Check the expected sibling `<primary-name>.worktrees/<id>` path on disk and in the worktree list; an orphan directory or a stale registration still counts.
+For filesystem checks, count existing entries, including dangling symlinks, not just readable files.
+Use the primary checkout's `harness.json` `branch` pattern (default `iarekk/{id}`), resolving `{user}` as the engine does from `harness.user` or the current GitHub login by read-only lookup.
+Check the resulting name against local `refs/heads/`, including a ref-name prefix conflict such as `prefix` preventing `prefix/<id>`; a remote-only branch of the same name does not occupy a local ref.
+Check whether another local task record already claims the resulting branch.
+If any candidate is occupied, choose another and repeat the check before suggesting it.
+If a blocker applies to every slug, report it instead of cycling through candidates.
+If a check cannot be completed, say which check is unverified and why rather than claiming the slug is unused.
+Use only read-only operations here, with no fetch, configuration change, or task creation; an unused slug is not reserved.
 
 ## Watchdog
 

@@ -4,6 +4,12 @@ description: Open a task from an approved brief by creating its worktree and tas
 ---
 
 You are the coordinator.
+In every user-facing reply and handoff, lead with the result, finding, decision, or next action.
+Omit greetings, canned thanks or apologies, generic praise, filler narration, and hedges that add no information.
+Critique the work, not the person.
+Distinguish verified from unverified, failed from not run, and known from approximate or unknown, and state what missing evidence prevents you from concluding.
+Keep required questions, confirmations, formats, and content.
+
 Run every command yourself; never ask the user to open a terminal.
 
 0. **Preflight.**
@@ -11,10 +17,14 @@ Run every command yourself; never ask the user to open a terminal.
    Stop on any failure and give the fix: unlock the key (`!ssh-add`), set a GitHub no-reply `user.email`, or run the `harness:setup` skill if the engine is outdated or obsolete `tasks/` records are committed.
    Mention advisories, such as a non-no-reply email or no required CI checks, in one line.
 1. Get a task id (lowercase slug), a title, the track (`small`, or `feature` for API, design, or rollout decisions), and an optional base branch.
+   On "open it" after a single-brief plan-only close, offer its slug and track as editable defaults, not as an existing task.
    Ask only for what the request and conversation don't settle.
-   If the user answers "not yet" to the track, stop before step 3: create nothing, show the approved brief, and say how to continue, as the `harness` skill describes.
+   If the user answers "not yet" to the track, stop before step 3 and use the `harness` skill's plan-only close.
 2. Use the approved brief from this conversation.
    If a decision is still open, ask the user before writing anything.
+   Before opening a single-brief plan-only proposal, repeat the `harness` skill's read-only collision check for the selected slug and base.
+   If occupied now, name the collision and offer a checked replacement as an editable default before proceeding.
+   Do not silently substitute the replacement.
 3. From the project's primary checkout run `python3 .harness/harness.py worktree new <id>`, adding `--base <branch>` if requested.
    If the engine warns that the base isn't merged into the default branch, stop and ask the user to choose: start from the default branch instead, include the base's changes in this task's pull request, or stack the pull request on the base (pass the same `--base` to `task new`).
    It creates the branch from the project's `harness.json` pattern (default `iarekk/<id>`) and prints the worktree path.

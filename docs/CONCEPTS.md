@@ -45,6 +45,7 @@ The default agent is the coordinator: it runs the harness commands, and you make
 1. Send `/harness <describe the feature>`.
    The coordinator plans it with the planner; settle any open decisions it raises, then approve the brief.
 2. The coordinator asks for the track, `feature` or `small`, or "not yet" to stop with the approved brief and create nothing.
+   For a single brief, the [plan-only close](WORKFLOW.md#plan-only) offers a proposed placeholder ID and copyable continuation command, not an existing task reference.
    It offers a time budget (`1h`, `2h`, `3h`, a number of minutes, `unlimited`, or an estimate it works out from the brief's criteria and past handoffs, showing its basis), creates the worktree, writes and commits the approved brief, asks you to agree to each high-risk category the brief flags (such as `auth` or `migrations`) and records your answer with `task approve`, and moves the task to `in-progress`.
    Paste the `/cwd <path>` line it gives you.
 3. Send `/harness` to continue: implement, verify, review, and accept.

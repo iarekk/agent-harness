@@ -100,6 +100,17 @@ The coordinator stops and asks you at these points; everything else runs without
 | Stop an agent before abandoning | `harness:task` | When you drop a task while an agent or check is still running. |
 | Change repository settings | `harness:setup` | Before setting your email, merge settings, CI requirements or branch protection. |
 
+## How roles reply and check work
+
+The coordinator, planner, implementer, reviewer, and acceptance role lead replies and handoffs with the result, finding, decision, or next action, even when invoked directly.
+They omit greetings, canned thanks or apologies, generic praise, filler, and empty hedges, and critique the work rather than the person.
+They distinguish verified from unverified, failed from not run, and known from approximate or unknown, with the consequence of missing evidence.
+Required questions, confirmations, formats, and content still apply.
+
+The reviewer records what is verified or unverified for each criterion and names weak or missing success- and error-path tests for each changed behavior where applicable.
+Acceptance attempts one applicable edge or error input per criterion and reports what happened or why none applies or can be exercised.
+This scrutiny does not change what blocks, what passes acceptance, or any workflow gate.
+
 ## Use it for small, medium and large work
 
 Only two tracks exist, `small` and `feature`, and the harness has no epic or multi-task construct.
@@ -123,6 +134,23 @@ The coordinator plans it with the planner, then asks you, in order:
 4. Agree to each high-risk category the brief flags.
 
 Then paste the `/cwd <path>` line it gives you, so later tools start in the task's worktree, and send `/harness` to continue.
+
+### Plan only
+
+Ask for "plan only" or answer "not yet" when asked for the track.
+For a single brief, the coordinator prints the approved brief in full and says it exists only in the conversation, with no worktree, task record, or commit created.
+It checks for collisions against local task documents, task state, the expected worktree path, and the local branch under the configured naming pattern.
+A collision calls for another slug, and an unused slug is not a reservation.
+The close uses a concrete slug and the recommended or confirmed track, for example:
+
+> Proposed task ID: concise-replies (placeholder only; not an existing task or reference).
+>
+> To open it here, say "open it" or run `/harness:start concise-replies --track feature`.
+> In a new conversation, paste this brief first.
+
+On "open it", the coordinator offers the same slug and track as editable defaults, rechecks the slug, and offers a replacement if it is now occupied.
+Normal start preflight and approval requirements still apply.
+For a split into multiple tasks, see [Large](#large).
 
 ### Small
 
