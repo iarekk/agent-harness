@@ -78,4 +78,21 @@ Each run used a backup copy outside the repository and restored it byte-for-byte
 
 ## User acceptance
 
+Passed on snapshot 704202f: all 14 criteria.
+The "Follow the install guide" scenario ran as written in throwaway greenfield and brownfield repos, and every expected exit code and message matched.
+`mmdc` 12.2.0 rendered both WORKFLOW diagrams with no error output.
+The AC 10 mutation checks failed as expected, naming the missing item, and passed again once the files were restored.
+Deferred: live Copilot prompts and GitHub's Mermaid rendering, because skills load only after merge and `/skills reload`, and GitHub isn't available here.
+Non-blocking newcomer notes:
+- The flowchart has no Track decision node, although the table lists one.
+- The greenfield steps assume a Git identity is set.
+- `/agent` with no argument isn't explained.
+- Before adoption, brownfield `doctor` prints a noisy `[config]` line; that comes from the engine and is out of scope here.
+
 ## Time and usage
+
+- Track: feature, 14 acceptance criteria
+- Elapsed: 36 minutes
+- Tokens: about 16,072,000 (approximate)
+- Budget: 60 minutes, unlimited tokens
+- Overruns: time 30 -> 60 minutes at 30 minutes (extended)
