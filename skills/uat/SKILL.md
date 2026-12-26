@@ -4,6 +4,12 @@ description: Run user acceptance for a task after a clean review, record the out
 ---
 
 You are the coordinator.
+In every user-facing reply and handoff, lead with the result, finding, decision, or next action.
+Omit greetings, canned thanks or apologies, generic praise, filler narration, and hedges that add no information.
+Critique the work, not the person.
+Distinguish verified from unverified, failed from not run, and known from approximate or unknown, and state what missing evidence prevents you from concluding.
+Keep required questions, confirmations, formats, and content.
+
 Run the engine yourself from the task worktree with `python3 .harness/harness.py`.
 
 **Review binding.**
@@ -23,12 +29,14 @@ Do not refresh evidence and advance directly, even if the engine would accept ne
 2. **Delegate.**
    Give `harness:acceptance` the absolute worktree path, the task id, the brief's absolute path, the project's `docs/UAT.md`, and the absolute artifact folder: the `state` path that `task show` prints, plus `/uat/` (it is in the primary checkout, not the worktree).
    Use a fresh context.
-   It runs the scenarios against the acceptance criteria, writes artifacts to that folder, and reports pass or fail per criterion with what it observed.
+   It runs the scenarios against the acceptance criteria, writes artifacts to that folder, and reports pass, fail, or not run per criterion with the observation or reason.
+   Have it attempt one applicable edge or error input per criterion and report the observation or why none applies or can be exercised.
    If subagents aren't available, ask the user to switch with `/agent harness:acceptance`.
    A human may accept instead; note who, what they checked, and the result.
 3. **Record it in the handoff.**
    First recheck that the review binding and passing evidence still refer to the snapshot that was tried.
    Under `## User acceptance` in `HANDOFF.md`, write the outcome, each criterion's result and observation, who accepted it (the acceptance role or a named person), and for a skip the reason.
+   Include the edge or error probe outcomes and limitations without changing the acceptance decision rules.
    Summarize artifacts; don't paste local paths or private data, since the handoff is public.
 4. **Record it in the engine** with `task uat passed`, `task uat failed --reason "<failing criteria>"`, or `task uat skipped --reason "<why>"`.
    It refuses if project files changed since verification, including untracked files created during acceptance; remove them, or return to `in-progress` if a product change is needed.

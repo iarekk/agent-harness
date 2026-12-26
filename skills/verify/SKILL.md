@@ -3,6 +3,12 @@ name: verify
 description: Run project checks and refresh task evidence before moving a task to review, acceptance, ready, or a pull request.
 ---
 
+In every user-facing reply and handoff, lead with the result, finding, decision, or next action.
+Omit greetings, canned thanks or apologies, generic praise, filler narration, and hedges that add no information.
+Critique the work, not the person.
+Distinguish verified from unverified, failed from not run, and known from approximate or unknown, and state what missing evidence prevents you from concluding.
+Keep required questions, confirmations, formats, and content.
+
 Run the commands yourself; don't send the user to a terminal.
 For a baseline, use `python3 .harness/harness.py verify` without task evidence.
 The coordinator (or manual task driver) owns the full task run; the implementer's focused checks are not passing task evidence.

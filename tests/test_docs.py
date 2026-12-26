@@ -4,6 +4,7 @@ import argparse
 import importlib.util
 from pathlib import Path
 import re
+import shlex
 import unittest
 
 
@@ -159,6 +160,59 @@ class DocsTest(unittest.TestCase):
     def test_reference_has_glossary(self):
         terms = [line for line in section(self.reference, "Glossary") if line.startswith("- **")]
         self.assertGreaterEqual(len(terms), 10)
+
+    def test_direct_prompts_embed_the_coordinators_reply_guidance(self):
+        coordinator = ROOT / "skills" / "harness" / "SKILL.md"
+        opening = "In every user-facing reply and handoff, lead with"
+        _, found, rest = coordinator.read_text(encoding="utf-8").partition("\n" + opening)
+        self.assertTrue(found, "coordinator reply guidance is missing")
+        guidance = found + rest.split("\n\n", 1)[0] + "\n\n"
+        prompts = [ROOT / "skills" / name / "SKILL.md" for name in self.skills]
+        prompts += [ROOT / "agents" / f"{name}.agent.md" for name in self.agents]
+        for path in prompts:
+            with self.subTest(prompt=path.relative_to(ROOT)):
+                body = path.read_text(encoding="utf-8").split("\n---\n", 1)[1]
+                self.assertIn(guidance, body)
+
+    def test_plan_only_close_labels_the_same_slug_it_uses_in_a_copyable_command(self):
+        coordinator = (ROOT / "skills" / "harness" / "SKILL.md").read_text(encoding="utf-8")
+        for text in (coordinator, self.workflow):
+            with self.subTest(document=text.splitlines()[0]):
+                proposed = re.search(
+                    r"^> Proposed task ID: (\S+) \(placeholder only; not an existing task or reference\)\.$",
+                    text, re.MULTILINE,
+                )
+                command = re.search(r'^> To open it here, say "open it" or run `([^`]+)`\.$', text, re.MULTILINE)
+                self.assertIsNotNone(proposed)
+                self.assertIsNotNone(command)
+                skill, slug, flag, track = shlex.split(command[1])
+                self.assertEqual((skill, slug, flag), ("/harness:start", proposed[1], "--track"))
+                self.assertIsNotNone(self.engine.SLUG.fullmatch(slug))
+                self.engine.parser().parse_args(["task", "new", slug, "--title", "Example", flag, track])
+                self.assertIn("> In a new conversation, paste this brief first.", text)
+
+    def test_start_reference_keeps_generic_syntax(self):
+        _, skills = table(section(self.reference, "Skills"))
+        start = next(row for row in skills if row[0] == "`harness:start`")
+        self.assertEqual(code_spans(start[2]), ["/harness:start <id> --track small", "--track feature"])
+
+    def test_open_it_requires_two_read_only_turns_before_final_recheck(self):
+        # Guard the prompt contract; docs/UAT.md exercises actual tool calls and writes.
+        coordinator = (ROOT / "skills" / "harness" / "SKILL.md").read_text(encoding="utf-8")
+        start = (ROOT / "skills" / "start" / "SKILL.md").read_text(encoding="utf-8")
+        resume = "\n".join(section(start, "Resume a single-brief proposal"))
+        rules, defaults, budget, recheck = re.split(r"(?m)^[123]\. ", resume, maxsplit=3)
+        self.assertIn('"Resume a single-brief proposal"', coordinator)
+        self.assertIn("confirmation in a later turn", coordinator)
+        self.assertIn("no `worktree new`, `task new`", rules)
+        self.assertIn("read-only preflight", defaults)
+        self.assertIn("end the turn without writes", defaults)
+        self.assertIn('another bare "open it" do not count', defaults)
+        self.assertIn("end the turn without writes", budget)
+        self.assertIn("plain reply", budget)
+        self.assertIn("explicit time budget answer", recheck)
+        self.assertIn("checked replacement", recheck)
+        self.assertIn("unverified, stop without creation", recheck)
 
 
 if __name__ == "__main__":

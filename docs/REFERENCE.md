@@ -70,7 +70,7 @@ Say these to the coordinator in plain words; the `harness:harness`, `harness:tas
 
 | You say | What happens |
 | --- | --- |
-| "plan only", "just the brief", "don't open it yet" | It stops after you approve the brief, shows it and how to open it, and creates nothing. |
+| "plan only", "just the brief", "don't open it yet" | It stops after approval without creating anything and shows how to continue, with a proposed placeholder ID and a copyable command for a [single brief](WORKFLOW.md#plan-only). |
 | "where are we", "status" | It reports the task's status and a summary of the handoff. |
 | "ready for review", "review it" | It verifies if needed, runs an independent review, and continues to acceptance and `ready` if the review is clean. |
 | "run acceptance", "UAT", "try it as a user" | It runs user acceptance and moves the task to `ready` on a pass or a skip. |

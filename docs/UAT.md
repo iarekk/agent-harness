@@ -247,6 +247,43 @@ Run in a throwaway adopted project in Copilot after merge and `/skills reload`; 
 
 Record any unavailable Copilot path as skipped with a reason.
 
+### Sample direct replies, strict scrutiny, and plan-only continuation
+
+Use a fresh isolated, adopted checkout with the plugin version under test loaded in Copilot.
+If the changed prompts cannot be loaded, record the live paths as not run with the reason and repeat after merge and `/skills reload`.
+Record what each role actually said or did rather than treating prompt inspection as a behavioral pass.
+
+1. Ask the coordinator for a brief with a meaningful unresolved behavior choice.
+   Check that it leads with a decision or next action and still asks the mandatory question before opening anything.
+2. Invoke the planner directly for the same request and the implementer directly on a separate throwaway task.
+   Check that the planner names the decision and its recommendation and that the implementer leads with the result and clearly names a focused check it did not run and why.
+3. Give the reviewer a patch missing a file needed to assess one criterion, a changed behavior with only a success-path test, and another with only an error-path test.
+   Check that the reviewer marks each criterion verified or unverified with evidence or its absence and states what the missing file prevents it from verifying.
+   Check that it names the missing error-path and success-path tests for the respective behaviors without inventing a blocking rule.
+4. Run acceptance for three criteria: one with an exercisable error input, one with no applicable edge or error input, and one with an applicable probe that needs an unavailable fixture but whose main scenario can still run.
+   Check that it reports the observed error, explains why no probe applies to the second criterion, and names the missing fixture and what remains untested for the third.
+   Across all five roles, look for result-first replies and handoffs without filler or personal criticism, and for accurate distinctions between verified, unverified, failed, not run, known, approximate, and unknown wherever applicable.
+5. In separate fresh sessions, use `harness:task` to ask for the current task status and `harness:setup` to check an already configured checkout, without invoking `/harness` first.
+   Check that each helper leads with its own result, finding, or next action without filler, and neither starts planning or opening a task.
+6. Request one brief with "plan only" and approve it.
+   Check that the full approved brief stays in the conversation and the close calls the slug a proposed placeholder, with neither angle-bracket syntax nor a track choice in the copyable command.
+   Inspect the local branches, worktree paths, and task documents and state before and after to confirm nothing was created, including no commit.
+   Repeat with "not yet" at track selection.
+7. In fresh trials, occupy the natural slug before the close with an existing task documents directory, local state without a record, an orphan worktree directory, or a local branch matching a non-default configured pattern.
+   Check that each occupied slug is replaced and that the collision check writes nothing.
+8. Say only "open it" without creating a collision, including in prompt mode without interactive question forms.
+   Check that the coordinator runs read-only preflight and offers the proposed slug and track as editable defaults, then ends its turn.
+   Confirm both values in a separate message and check that the coordinator asks for the budget and ends its turn again.
+   After each of those first two turns, compare local refs and their commit IDs, worktree registrations and paths, and task documents and state against the pre-turn snapshot; nothing should change.
+   Check the tool transcript too: neither turn may attempt `worktree new` or `task new`.
+   Give a concrete time budget in a third message and check that normal start records the confirmed slug and track and the chosen time budget, with any required approvals still in force.
+9. In a separate trial, occupy the printed slug after the close but before saying "open it".
+   Check that the coordinator names the collision and offers a checked replacement, with no creation attempt or state changes before confirmation and a budget answer.
+   Repeat with a collision introduced after the budget question; the coordinator must offer a checked replacement and wait again instead of attempting creation.
+   Also request an unresolvable base in a separate trial and check that the coordinator reports the unverified check and never attempts creation.
+10. In a fresh conversation, paste a single approved brief and then its printed start command.
+    Check that the explicit slug and track do not require a second confirmation, that no task record is created before the coordinator asks for and receives a budget answer, and that normal start uses all three values.
+
 ### Upgrade an older adoption
 
 - Given: a project adopted with the previous engine release (or with `docs/UAT.md` deleted and committed), and no active task.

@@ -3,6 +3,12 @@ name: review
 description: Prepare an independent review handoff, including the actual diff, project checks, and acceptance criteria.
 ---
 
+In every user-facing reply and handoff, lead with the result, finding, decision, or next action.
+Omit greetings, canned thanks or apologies, generic praise, filler narration, and hedges that add no information.
+Critique the work, not the person.
+Distinguish verified from unverified, failed from not run, and known from approximate or unknown, and state what missing evidence prevents you from concluding.
+Keep required questions, confirmations, formats, and content.
+
 Before making a new task-review patch, get current passing evidence through `task status in-review` per `harness:verify`.
 If already `in-review` and you cannot rely on a gate just passed on unchanged inputs (for example on resume), return to `in-progress` and apply the gate again; only run full checks if the gate requires them.
 On a pass, read the `engine` and `fingerprint` from that task's passing `evidence.json` at the `state` path from `task show`.
@@ -18,11 +24,13 @@ When the patch is at most 50 KB, also pass it inline; when it's larger, pass the
 If `python3 .harness/harness.py review patch --help` fails (an older vendored engine), or `review patch` itself fails (for example on Git older than 2.28, which it needs), instead collect the diff against the agreed base, including uncommitted changes if applicable, and name any untracked files that belong to the change.
 Always give the base, the patch (or diff), its captured engine and fingerprint, and the absolute brief and evidence paths to `harness:reviewer` in a fresh context.
 The report is about that patch, not a later verification record.
+Ask for a verified or unverified result per criterion and for weak or missing success- and error-path tests for each changed behavior where applicable.
 
 ## Bind the disposition
 
 Record the disposition under `## Review and disposition` in `HANDOFF.md`, with `engine: <engine>` and `fingerprint: <fingerprint>` from the evidence captured for the review.
 Record whether any blockers remain; never attach a later fingerprint to that disposition even if the later checks passed.
+For independent review, include the criterion results and any evidence or coverage gaps without changing what blocks.
 For a small, local PR fix exempt from independent review, capture the pair after the same gate and record the reason for the exception on that verified diff.
 Supersede the previous disposition rather than leaving multiple active ones.
 Keep findings actionable and omit secrets, local paths, and private data from the public handoff.
