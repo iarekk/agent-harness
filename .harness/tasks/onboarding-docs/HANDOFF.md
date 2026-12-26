@@ -74,7 +74,16 @@ Each run used a backup copy outside the repository and restored it byte-for-byte
 - Left as is: the brief's design bullets keep their approved multi-sentence wording, and the `AGENTS.md` rule keeps naming profiles and `harness.json` keys, which ADOPTING documents.
 - The coordinator ran `python3 .harness/harness.py verify --task` after the fixes: all 68 tests passed.
   The re-review confirmed every fix with no blockers.
-- Disposition: no blockers, for `engine: 0.13.1` and `fingerprint: 701b3a591ec0b06afe7120f66362fa59f3103d19fcd2ceeee789c370b3b65ea5`.
+- After acceptance, four wording follow-ups from its newcomer notes:
+  - a Track decision node in the WORKFLOW flowchart, now required by the drift test;
+  - a Git identity note in the greenfield steps;
+  - what `/agent` with no argument does;
+  - the expected pre-adoption `doctor` `[config]` line.
+
+  An independent review found no blocking findings.
+  The `/agent` sentence was then aligned with the Copilot CLI documentation ("/agent lists your agents ... Default goes back to Copilot's own agent"); that edit is wording only.
+- The coordinator reran `python3 .harness/harness.py verify --task`: all tests passed.
+- Disposition: no blockers, for `engine: 0.13.1` and `fingerprint: 37eb2a81722b778fb7025bd4808ba2ab62be679ad96eccdd840e761e488d4005`.
 
 ## User acceptance
 
@@ -88,6 +97,12 @@ Non-blocking newcomer notes:
 - The greenfield steps assume a Git identity is set.
 - `/agent` with no argument isn't explained.
 - Before adoption, brownfield `doctor` prints a noisy `[config]` line; that comes from the engine and is out of scope here.
+
+All four notes were addressed in the docs (see Review and disposition).
+Affected steps were rerun:
+- both WORKFLOW diagrams render with `mmdc`, exit 0, with no syntax errors;
+- `test_docs` passes 8 tests, including the Track node and the Track table row;
+- before adoption, `doctor` prints `[config] harness.json: invalid or missing (Cannot read …: [Errno 2] No such file or directory …)`, as ADOPTING now quotes.
 
 ## Time and usage
 

@@ -11,9 +11,9 @@ ROOT = Path(__file__).resolve().parents[1]
 ENGINE_PATH = ROOT / "engine" / "harness.py"
 WORKFLOW = ROOT / "docs" / "WORKFLOW.md"
 REFERENCE = ROOT / "docs" / "REFERENCE.md"
-DECISIONS = ("Approve brief", "Budget", "Approve high-risk category", "100% budget prompt", "Open a PR", "Merge")
+DECISIONS = ("Approve brief", "Track", "Budget", "Approve high-risk category", "100% budget prompt", "Open a PR", "Merge")
 # The "Where you decide" table names the high-risk decision as in the workflow docs.
-TABLE_DECISIONS = ("Approve brief", "Budget", "High-risk approval", "100% budget prompt", "Open a PR", "Merge")
+TABLE_DECISIONS = ("Approve brief", "Track", "Budget", "High-risk approval", "100% budget prompt", "Open a PR", "Merge")
 MIN_TROUBLESHOOTING = 6
 
 

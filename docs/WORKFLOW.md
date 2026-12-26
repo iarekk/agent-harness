@@ -55,7 +55,8 @@ flowchart TD
     request(["You describe the change"]) --> planner["harness:planner proposes a brief"]
     planner --> approveBrief{{"Approve brief"}}
     approveBrief -->|revise| planner
-    approveBrief -->|approved| start("harness:start creates the worktree")
+    approveBrief -->|approved| track{{"Track"}}
+    track -->|small or feature| start("harness:start creates the worktree")
     start --> budget{{"Budget"}}
     budget --> highRisk{{"Approve high-risk category"}}
     highRisk -->|declined| planner
@@ -125,7 +126,8 @@ Let the planner draft the brief, approve it, then open and run the task:
 Trim surrounding whitespace from the name before formatting the greeting; a blank name should say "Hello, stranger!".
 ```
 
-Switch back to the default agent with `/agent`, then:
+Switch back to the default agent with `/agent`: with no argument it lists your agents, and **Default** goes back to Copilot's own agent.
+Then:
 
 ```text
 /harness:start trim-names --track small
@@ -150,7 +152,7 @@ Ask the planner to name the decisions, settle them, and approve the brief:
 Add a CSV export to the report page, and name any decision about the file format or column names that later work will depend on.
 ```
 
-Switch back to the default agent with `/agent`, then open it with the track that matches:
+Switch back to the default agent with `/agent` (choose **Default**), then open it with the track that matches:
 
 ```text
 /harness:start csv-export --track feature

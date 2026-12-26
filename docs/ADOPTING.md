@@ -23,7 +23,8 @@ The harness doesn't generate a CI workflow.
 
 Install the plugin first, as the [README](../README.md#try-it-on-one-project) describes.
 The steps below use the shared checkout at `~/dev/agent-harness`; use yours.
-Create the repository and make an initial commit, because `worktree new` needs a commit to branch from:
+Create the repository and make an initial commit, because `worktree new` needs a commit to branch from.
+If Git has no identity on this machine, the commit fails; set one first with `git config --global user.name "Your Name"` and `git config --global user.email you@example.com`.
 
 ```sh
 mkdir my-app && cd my-app
@@ -71,6 +72,7 @@ python3 ~/dev/agent-harness/engine/harness.py doctor
 ```
 
 `doctor` never writes, works before adoption, and exits 1 listing what is missing, such as `[engine] .harness/harness.py: missing; run init`.
+Before adoption its `[config]` line also reports `harness.json: invalid or missing` with a `No such file or directory` detail; that is expected, because `init` creates the file.
 It also reports what would fail at pull request time, such as push access and branch protection, so fix those before your first task.
 Adopt on its own branch from the up-to-date default branch, so the change gets reviewed like any other:
 
