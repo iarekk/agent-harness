@@ -26,6 +26,7 @@ Follow-up after failed live acceptance on `29d5220`:
 - `PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests -p test_docs.py` — passed, 12 tests.
 - `git --no-pager diff --check` — passed.
 - `python3 .harness/harness.py verify --task` — passed all 72 tests on the follow-up, and the review gate accepted the fresh evidence.
+- `python3 .harness/harness.py version check --base origin/main` — passed on `3b1423b` for the minor bump to `0.14.0`.
 - No new approval category identified.
 
 ## Review and disposition
@@ -43,7 +44,7 @@ Independent review of the follow-up: no blocking findings.
 6. Verified the read-only collision check in the prompt; runtime behavior requires acceptance.
 7. Verified the full-brief and no-write instructions, and that multi-brief and generic syntax are unchanged.
 8. Verified explicit no-write pauses for editable defaults and budget, a fresh collision check, no silent substitution, and the normal explicit-command path in the prompts.
-9. Verified matching version declarations and 72 passing tests; the follow-up version check and live trials follow.
+9. Verified matching version declarations and 72 passing tests; the follow-up committed version check also passed.
 
 The documentation test checks command shape, not live behavior; the live scenario covers continuation and scrutiny.
 
@@ -59,7 +60,27 @@ With a late collision, it attempted worktree creation before offering a replacem
 Fresh command replay reached `planned`; finishing it was not run because commit permission was unavailable in the isolated session.
 Interactive question forms were not exercised in this prompt-mode trial.
 
-Live acceptance was not rerun on the follow-up prompts.
-Re-run the continuation and command-replay trials in `docs/UAT.md` with the updated plugin loaded; the focused regression checks prompt text, not live tool behavior.
+The acceptance role recorded a pass on `3b1423b` after replaying the changed paths with the committed plugin in disposable checkouts.
+
+1. All five unchanged role prompts produced result-first replies in the initial trial, and the follow-up coordinator and direct task helper did so again.
+2. The initial role samples distinguished missing evidence from verified results, and the follow-up reported an unresolvable base without silently substituting one.
+3. The coordinator preserved required questions, and a legacy `style` key did not alter `doctor` or help.
+   The explicit command created only its branch and worktree, then waited for the budget as normal start prescribes; it did not attempt task creation or a commit until the separate answer arrived.
+4. The unchanged reviewer named missing success- and error-path coverage, and the unchanged acceptance role observed the error input and reported an inapplicable probe and an unavailable fixture without changing outcome rules.
+5. The live close labeled the printed slug a placeholder and used it in a concrete command that a fresh session accepted.
+6. The initial four collision fixtures produced alternatives without writes, and the follow-up stopped on an unresolvable base.
+7. The follow-up plan-only trial printed the full conversation-only brief without writes; the unchanged `not yet` and multi-brief paths passed in the initial trial.
+8. Bare `open it` halted twice without writes, and another bare request was not consent.
+   The clean and confirmed replacement trials reached `in-progress` using their separately supplied budgets, and a newly occupied slug was not created after the final collision check.
+   The explicit command replay also reached `in-progress`, using the separate 42-minute answer rather than the displayed estimate.
+9. The acceptance role confirmed `0.14.0`, the 72-test pass, and the committed version check.
+
+Interactive question forms, remote protection, and high-risk approvals were not exercised in these isolated prompt-mode trials.
 
 ## Time and usage
+
+- Track: feature, 9 acceptance criteria
+- Elapsed: 24 minutes
+- Tokens: about 7,673,000 (approximate)
+- Budget: 30 minutes, unlimited tokens
+- Overruns: none
