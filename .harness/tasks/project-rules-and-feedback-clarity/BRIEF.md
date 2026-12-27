@@ -29,7 +29,7 @@ Do not migrate project rules, retrofit sections into existing files, modify othe
 
 ## Risk and approvals
 
-None.
+- Approved: auth by iarekk on 2026-12-27: Approve the auth-related scope described above: read and recheck the effective github.com login, then create an issue only after explicit approval of the exact sanitized content, account, host, and destination; never change accounts or publish automatically.
 
 ## Design and rollout
 
