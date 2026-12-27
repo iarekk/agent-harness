@@ -95,14 +95,35 @@ Plugin users need an updated plugin checkout and skills reload; adopted projects
 
 ## User acceptance
 
-Not run as a separate acceptance stage.
-Disposable-repository regression tests exercised the local engine paths.
-No GitHub issue was submitted, and live authenticated success/failure, cancellation, and account-change behavior remain unverified to avoid creating a test issue.
-Coordinator-owned disposable-repository acceptance and safe no-submit skill checks remain pending.
-The follow-up adds those scenarios to `docs/UAT.md` but does not claim to have executed them.
+Outcome: passed, accepted by harness:acceptance on committed snapshot eb287cd.
+The review binding and passing evidence remained unchanged before and after acceptance.
+
+1. Passed: generated managed guidance names outside-marker project rules and upgrade preservation.
+   Edge: init preserved differing managed guidance and upgrade refreshed it.
+2. Passed: absent-file init produced exactly one empty project-rules section and one architecture-link comment.
+   Edge: repeated init left all non-Git file bytes unchanged.
+3. Passed: empty, unmarked, project-rule, and managed fixtures preserved existing bytes without adding a scaffold.
+   Edge: missing, duplicate, and reversed markers each exited 2 without writes.
+4. Passed: upgrade removed an inside addition while preserving mixed-LF/CRLF prefix and suffix bytes, including outside rules.
+   Edges: repeated upgrade changed nothing; malformed markers exited 2 without writes.
+5. Passed: doctor warned about managed replacement and moving rules outside, exited 0 on otherwise healthy adoption, and wrote nothing.
+   Edge: a missing UAT document preserved the warning but exited 1 without writes.
+6. Passed for local behavior and bounded offline evidence: nested and linked-worktree drafts stayed checkout-local, listing was sorted, overwrite exited 2 with bytes preserved, and HEAD/index/ignore files stayed unchanged.
+   Static checks covered exact sanitized preview, account/host/destination, fresh explicit consent even in YOLO mode, identity recheck, preservation, and URL reporting.
+   Manual intercepted cases covered rejected or ambiguous consent, unavailable authentication, identity/content/target changes, submission failure, and synthetic success.
+   Drafts remained intact; all GitHub calls were intercepted without network, credentials, account switching, or real issue creation.
+
+Acceptance artifacts retain exact commands, exit codes, observations, byte comparisons, and synthetic argument traces in ignored task state.
+Thirty CLI checks, 51 static-contract checks, and 24 manual offline cases passed.
+Initial acceptance-driver assertion/precondition errors were corrected and their logs retained; they were not product failures.
+Disposable repositories were removed and the verified worktree remained clean.
+Loaded feedback-skill execution and live authenticated GitHub outcomes were not run and remain unverified.
+The manual offline rehearsal and synthetic URL do not prove live submission or runtime skill compliance.
 
 ## Time and usage
 
-Coordinator to complete the workflow's time/usage format.
-Approved budget: 30 minutes, unlimited tokens.
-Task elapsed time, total tokens, and overruns were not measured by this implementer.
+- Track: feature, 6 acceptance criteria
+- Elapsed: 14 minutes
+- Tokens: about 7887635 (approximate)
+- Budget: 30 minutes, unlimited tokens
+- Overruns: none
