@@ -85,6 +85,142 @@ class HarnessTest(unittest.TestCase):
         self.assertEqual(agents.read_bytes(), instructions)
         self.assertEqual(config.read_bytes(), modified)
 
+    def test_init_scaffolds_project_rules_only_for_an_absent_agents_file(self):
+        agents = self.repo / "AGENTS.md"
+        self.cli("init", "--profile", "generic")
+        created = agents.read_bytes()
+        managed, scaffold = created.split(b"<!-- agent-harness:end -->", 1)
+        self.assertIn(b"Keep project-specific rules outside these harness markers", managed)
+        self.assertIn(b"`upgrade` preserves outside text while replacing", managed)
+        self.assertEqual(scaffold, (
+            b"\n\n## Project rules\n\n"
+            b"<!-- Add project-specific rules here; link to docs/ARCHITECTURE.md instead of copying its contents. -->\n"
+        ))
+        self.cli("init")
+        self.assertEqual(agents.read_bytes(), created)
+        block = managed + b"<!-- agent-harness:end -->"
+        for existing in (
+            b"",
+            b"# Existing instructions\r\nKeep these.",
+            b"## Project rules\n\nAn existing rule.\n",
+            b"Prefix\r\n" + block + b"\r\n## Project rules\r\nOutside rule.\n",
+            block.replace(b"# Agent workflow", b"# My managed workflow") + b"\n",
+        ):
+            with self.subTest(existing=existing[:40]):
+                agents.write_bytes(existing)
+                self.cli("init")
+                result = agents.read_bytes()
+                if b"<!-- agent-harness:begin -->" in existing:
+                    self.assertEqual(result, existing)
+                else:
+                    self.assertTrue(result.startswith(existing))
+                    self.assertIn(b"<!-- agent-harness:end -->", result)
+                self.assertNotIn(b"<!-- Add project-specific rules here;", result)
+                self.assertEqual(result.count(b"\n## Project rules\n"), existing.count(b"\n## Project rules\n"))
+                before = {p: p.read_bytes() for p in self.repo.rglob("*")
+                          if p.is_file() and ".git" not in p.relative_to(self.repo).parts}
+                self.cli("init")
+                self.assertEqual(before, {p: p.read_bytes() for p in before})
+
+    def test_upgrade_removes_inside_addition_and_preserves_outside_rules_bytes(self):
+        self.cli("init", "--profile", "generic")
+        agents = self.repo / "AGENTS.md"
+        managed = agents.read_bytes().split(b"<!-- agent-harness:end -->")[0]
+        prefix = b"# Project instructions\r\nPrefix rule.\n\r\n"
+        suffix = b"\r\n\r\n## Project rules\r\nOutside rule.\nMixed endings.\r\n"
+        original = prefix + managed + b"<!-- agent-harness:end -->" + suffix
+        agents.write_bytes(original.replace(b"# Agent workflow", b"# Agent workflow\r\nInside-only rule."))
+        self.upgrade_with_copy()
+        self.assertEqual(agents.read_bytes(), original)
+        self.assertNotIn(b"Inside-only rule.", agents.read_bytes())
+        self.assertNotIn(b"<!-- Add project-specific rules here;", agents.read_bytes())
+        self.upgrade_with_copy()
+        self.assertEqual(agents.read_bytes(), original)
+        for outside in (b"\r\nNo project-rules section.\n", b""):
+            with self.subTest(outside=outside):
+                agents.write_bytes(prefix + managed + b"<!-- agent-harness:end -->" + outside)
+                self.upgrade_with_copy()
+                self.assertEqual(agents.read_bytes(), prefix + managed + b"<!-- agent-harness:end -->" + outside)
+                self.assertNotIn(b"\n## Project rules\n", agents.read_bytes())
+
+    def test_init_and_upgrade_refuse_invalid_markers_without_writes(self):
+        self.cli("init", "--profile", "generic")
+        agents = self.repo / "AGENTS.md"
+        for invalid in (
+            b"<!-- agent-harness:begin -->",
+            b"<!-- agent-harness:end -->",
+            b"<!-- agent-harness:end -->\n<!-- agent-harness:begin -->",
+            b"<!-- agent-harness:begin -->\n<!-- agent-harness:begin -->\n<!-- agent-harness:end -->",
+            b"<!-- agent-harness:begin -->\n<!-- agent-harness:end -->\n<!-- agent-harness:end -->",
+        ):
+            with self.subTest(invalid=invalid):
+                agents.write_bytes(invalid)
+                before = {p: p.read_bytes() for p in self.repo.rglob("*")
+                          if p.is_file() and ".git" not in p.relative_to(self.repo).parts}
+                self.assertIn("invalid harness markers", self.cli("init", code=2))
+                self.assertIn("invalid harness markers", self.upgrade_with_copy(code=2))
+                self.assertEqual(before, {p: p.read_bytes() for p in before})
+
+    def test_doctor_warns_on_differing_managed_block_without_writing_or_failing(self):
+        self.cli("init", "--profile", "generic")
+        self.configure(self.repo, {"name": "check", "argv": [sys.executable, "-c", "pass"]})
+        agents = self.repo / "AGENTS.md"
+        agents.write_bytes(agents.read_bytes().replace(b"# Agent workflow", b"# Agent workflow\nInside-only rule."))
+        self.git("add", ".")
+        self.git("commit", "-m", "Adopt harness with differing guidance")
+        before = {p: p.read_bytes() for p in self.repo.rglob("*")
+                  if p.is_file() and ".git" not in p.relative_to(self.repo).parts}
+        report = self.cli("doctor")
+        self.assertIn("Warning: upgrade replaces the differing managed block", report)
+        self.assertIn("move project-specific rules outside the markers first", report)
+        self.assertEqual(before, {p: p.read_bytes() for p in before})
+        self.assertEqual("", self.git("status", "--porcelain"))
+        (self.repo / "docs/adr/README.md").unlink()
+        self.assertIn("Warning: upgrade replaces the differing managed block", self.cli("doctor", code=1))
+
+    def test_feedback_draft_location_listing_and_overwrite_refusal_from_subdirectory(self):
+        subdir = self.repo / "nested" / "directory"
+        subdir.mkdir(parents=True)
+        self.assertEqual("", self.cli("feedback", "list", cwd=subdir))
+        self.assertEqual("feedback/pending/later.md\n",
+                         self.cli("feedback", "new", "later", "--title", "Generic friction", cwd=subdir))
+        draft = self.repo / "feedback/pending/later.md"
+        self.assertEqual(draft.read_text(), (
+            "# Generic friction\n\n## Friction observed\n\n## Reusable improvement\n\n## How to verify it\n"
+        ))
+        draft.write_text(draft.read_text() + "\nKeep this local detail.\n")
+        original = draft.read_bytes()
+        self.assertIn("File exists", self.cli("feedback", "new", "later", "--title", "Replacement",
+                                            cwd=subdir, code=2))
+        self.assertEqual(draft.read_bytes(), original)
+        self.cli("feedback", "new", "earlier", "--title", "Another generic friction", cwd=subdir)
+        self.assertEqual("feedback/pending/earlier.md\nfeedback/pending/later.md\n",
+                         self.cli("feedback", "list", cwd=subdir))
+        self.assertFalse((subdir / "feedback").exists())
+        self.assertFalse((self.repo / ".gitignore").exists())
+        self.assertIn("?? feedback/", self.git("status", "--porcelain"))
+
+    def test_feedback_drafts_stay_in_the_current_linked_worktree(self):
+        self.git("commit", "--allow-empty", "-m", "Initial")
+        tree = self.repo.parent / "linked"
+        self.git("worktree", "add", "-b", "feedback-test", str(tree))
+        subdir = tree / "nested"
+        subdir.mkdir()
+        self.cli("feedback", "new", "primary", "--title", "Primary draft")
+        self.assertEqual("", self.cli("feedback", "list", cwd=subdir))
+        self.assertEqual("feedback/pending/linked.md\n",
+                         self.cli("feedback", "new", "linked", "--title", "Linked draft", cwd=subdir))
+        draft = tree / "feedback/pending/linked.md"
+        original = draft.read_bytes()
+        self.assertIn("File exists", self.cli("feedback", "new", "linked", "--title", "Replacement",
+                                            cwd=subdir, code=2))
+        self.assertEqual(draft.read_bytes(), original)
+        self.assertEqual("feedback/pending/linked.md\n", self.cli("feedback", "list", cwd=subdir))
+        self.assertEqual("feedback/pending/primary.md\n", self.cli("feedback", "list"))
+        self.assertFalse((self.repo / "feedback/pending/linked.md").exists())
+        self.assertFalse((tree / "feedback/pending/primary.md").exists())
+        self.assertFalse((tree / ".harness").exists())
+
     def test_doctor_reports_setup_gaps_and_repeated_init_changes_nothing(self):
         self.assertIn("[engine] .harness/harness.py: missing", self.cli("doctor", code=1))
         self.cli("init", "--profile", "generic")

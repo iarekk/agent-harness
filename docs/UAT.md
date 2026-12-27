@@ -284,6 +284,75 @@ Record what each role actually said or did rather than treating prompt inspectio
 10. In a fresh conversation, paste a single approved brief and then its printed start command.
     Check that the explicit slug and track do not require a second confirmation, that no task record is created before the coordinator asks for and receives a budget answer, and that normal start uses all three values.
 
+### Discover project rules and preserve them across adoption and upgrade
+
+Use separate throwaway repositories with no remote and no active tasks, with `E` pointing to the engine under test.
+For doctor checks, start from an otherwise healthy committed adoption with one valid configured check.
+Take byte snapshots outside the throwaway checkout so comparison files do not affect its status.
+
+1. Start with an absent `AGENTS.md` and run `python3 "$E" init --profile generic`.
+   Check that the managed guidance directs project-specific rules outside the markers, preferably under `## Project rules`, and explains that upgrade replaces managed content while preserving outside text.
+   After the end marker, expect exactly one empty `## Project rules` section with a single-line HTML comment recommending a link to `docs/ARCHITECTURE.md` instead of copied contents.
+   Run init again and compare bytes; nothing changes.
+2. Repeat in fresh repositories with an empty existing file, a file without markers, a file with project rules, and a valid managed file with project-owned prefix and suffix.
+   Expect no automatic project-rules scaffold and no lost existing text; adoption may append the managed block when markers are absent.
+   A valid managed block remains untouched by init even when its contents differ from the current guidance.
+   Repeated init is byte-for-byte idempotent in every case.
+3. In a valid managed file, add a generic fixture rule inside the markers and a different rule outside under `## Project rules`.
+   Include mixed LF and CRLF line endings in the prefix and suffix and take byte snapshots of both outside regions.
+   Run `python3 "$E" doctor` before upgrading.
+   Expect a warning that upgrade replaces the differing managed block and that project-specific rules should move outside first, not a claim that doctor classified the fixture text.
+   Doctor writes nothing and exits 0 for an otherwise healthy setup; repeat with an unrelated missing starter document and expect the existing exit-1 behavior.
+   Run `python3 "$E" upgrade`; the inside addition disappears, the outside rule survives, and prefix and suffix bytes are unchanged.
+   Repeat upgrade and check that no project-rules section is added or duplicated, including for an existing managed file without that section.
+4. Use separate fixtures with a missing, duplicated, or reversed marker.
+   Both init and upgrade must refuse with the invalid-marker message and exit 2, leaving all fixture files unchanged.
+
+### Keep feedback drafts in the adopter's checkout
+
+Use only generic synthetic feedback in a throwaway repository with no remote.
+No GitHub command is needed for this scenario.
+
+1. From a nested subdirectory, run `python3 "$E" feedback new local-note --title "Generic workflow friction"` and `python3 "$E" feedback list`.
+   Expect `feedback/pending/local-note.md` relative to the current checkout root, not the subdirectory, plugin checkout, or shared task-state directory.
+   Check the title and the friction, reusable-improvement, and verification headings.
+2. Add a generic fixture sentence to the draft, snapshot its bytes, and try the same id again with a different title.
+   Expect overwrite refusal with exit 2 and unchanged draft bytes.
+   Create a second id and check that listing shows both local drafts in sorted order.
+3. Repeat from a nested subdirectory of a linked Git worktree.
+   Its draft and listing belong only to that worktree; drafts in the primary checkout remain separate and unchanged.
+   Check that creation did not add an ignore rule, stage or commit anything, upload anything, or create an issue.
+   Read the feedback skill and public docs to confirm they explain that drafts are not automatically Git-ignored and that submission is optional.
+
+### Rehearse feedback preview and consent without live submission
+
+Read `skills/feedback/SKILL.md`, `docs/WORKFLOW.md`, and `docs/REFERENCE.md` before merge.
+For a procedure rehearsal after plugin update and `/skills reload`, use an offline tool fixture that supplies synthetic results and intercepts every `gh` invocation, with no network access, real credentials, or executable issue-creation path.
+If that fixture is unavailable, perform the static contract checks only and record the procedure rehearsal as not run.
+Never run real `gh` authentication or issue-creation commands for these scenarios, switch real accounts, or submit a live GitHub issue.
+Use synthetic logins such as `fixture-a` and `fixture-b`, a generic local draft, and clearly labeled simulated approval.
+Compare draft bytes before and after every case and expect the draft to remain intact.
+
+1. Simulate a successful identity lookup for `github.com`.
+   Expect a preview of the exact sanitized issue title and body, destination `https://github.com/iarekk/agent-harness`, active `gh` login `fixture-a`, and host `github.com`.
+   No raw project data, code, paths, names, or secrets may appear in the outgoing content.
+   The skill must end the turn and request fresh explicit approval of that exact content, account, host, and destination, even in YOLO mode or with tools preapproved.
+2. Decline or cancel the preview, then repeat with silence, an ambiguous answer, general consent, tool permission, initial `/feedback` invocation, and prior approval.
+   None authorizes submission; expect no issue-creation request, no claim of success, and an intact draft.
+3. Simulate unavailable `gh`, authentication failure, an empty or ambiguous login, and a failed identity recheck.
+   Each case stops submission without changing authentication, losing the draft, or claiming success.
+4. Supply simulated explicit approval for the preview, then return `fixture-b` on the immediate identity recheck.
+   Expect a new preview and fresh explicit approval for the changed account, with no account switch or issue-creation request based on the old approval.
+   Repeat by changing the title or body after approval; changing the host or destination also invalidates approval and must never redirect submission to the adopter's origin or an enterprise host.
+5. With simulated explicit approval and an unchanged identity recheck, inspect the proposed literal arguments only.
+   They must match the approved sanitized title and body and pin `github.com/iarekk/agent-harness`.
+   The fixture must block execution; do not turn this check into a live submission.
+   Simulate submission failure and verify the draft remains intact, no success is claimed, and no automatic retry occurs.
+   Read the success procedure to confirm it returns an issue URL and retains the draft; a synthetic URL is not evidence of a created issue.
+
+Static contract and offline procedure checks are not live authenticated success verification.
+Record exactly which checks were read, rehearsed, or not run, and leave live authenticated success explicitly unverified.
+
 ### Upgrade an older adoption
 
 - Given: a project adopted with the previous engine release (or with `docs/UAT.md` deleted and committed), and no active task.

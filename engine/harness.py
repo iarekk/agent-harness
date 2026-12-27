@@ -19,7 +19,7 @@ import threading
 import time
 
 
-VERSION = "0.14.0"
+VERSION = "0.15.0"
 SOURCE = Path(__file__).resolve()
 ENGINE = ".harness/harness.py"
 CONFIG = "harness.json"
@@ -34,6 +34,8 @@ GUIDANCE = """{begin}
 # Agent workflow
 
 - Read `docs/ARCHITECTURE.md` and the relevant `docs/adr/` entries first.
+- Keep project-specific rules outside these harness markers, preferably under `## Project rules`.
+  `upgrade` preserves outside text while replacing the managed content between the markers.
 - Each task's `BRIEF.md` and `HANDOFF.md` are committed on its branch under `.harness/tasks/<id>/`.
   They are public: no secrets, local paths, or private data. Status and evidence stay local in the
   primary checkout under `.harness/state/<id>/`, which Git ignores.
@@ -57,6 +59,8 @@ GUIDANCE = """{begin}
   to be addressed. Merge only when the user asks: squash merge after required checks and approvals
   pass, never bypassing branch protection. Never force-push or rewrite shared branches.
 {end}""".format(begin=BEGIN, end=END)
+PROJECT_RULES = ("\n## Project rules\n\n"
+                 "<!-- Add project-specific rules here; link to docs/ARCHITECTURE.md instead of copying its contents. -->\n")
 
 PROFILES = {
     "generic": [],
@@ -285,6 +289,8 @@ def init(root, args):
         if args.profile != read_json(config).get("profile"):
             raise HarnessError(f"{CONFIG} exists; edit project checks directly to change profiles")
     guide = managed_agents(agents)
+    if not agents.exists():
+        guide += PROJECT_RULES
     starters = [(project_path(root, name), content) for name, content in STARTERS.items()]
     if not config.exists():
         profile = args.profile or detect(root)
@@ -1541,7 +1547,9 @@ def doctor(root, _args):
                 report("agents", "AGENTS.md managed block", "missing; run init", ok=False)
             else:
                 current = managed_agents(agents) == text
-                report("agents", "AGENTS.md managed block", "current" if current else "outdated; upgrade refreshes it")
+                report("agents", "AGENTS.md managed block", "current" if current else
+                       "outdated; Warning: upgrade replaces the differing managed block; "
+                       "move project-specific rules outside the markers first")
         except (HarnessError, UnicodeError) as error:
             report("agents", "AGENTS.md managed block", str(error), ok=False)
         ignore = project_path(root, ".harness/.gitignore")

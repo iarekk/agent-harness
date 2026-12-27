@@ -29,8 +29,8 @@ Inside a task worktree, task commands default to the task for the current branch
 | `worktree list` | List Git worktrees. |
 | `worktree remove` | Remove a clean task worktree, and for a finished task its local branch and state. |
 | `worktree clean` | Remove the worktrees, local branches and local state of every `merged` or `abandoned` task. |
-| `feedback new` | Record a local note about repeated workflow friction. |
-| `feedback list` | List pending feedback notes. |
+| `feedback new` | Create `feedback/pending/<id>.md` in the current checkout/worktree, refusing to overwrite a draft. |
+| `feedback list` | List pending feedback drafts in the current checkout/worktree. |
 
 ## Skills
 
@@ -49,7 +49,7 @@ Say a trigger phrase, or type the skill as a slash command, such as `/harness`.
 | `harness:setup` | Sets up, checks or upgrades the harness in a project, changing only what is missing or outdated. | "set up the harness", "check the harness setup", "is the harness OK", "upgrade the harness" |
 | `harness:parallel` | Splits independent tasks into separate worktrees and coordinates their handoffs. | Ask to run independent tasks in parallel. |
 | `harness:adr` | Records a lasting architecture decision in `docs/adr/`. | Offered after a merge when a decision constrains future work. |
-| `harness:feedback` | Captures repeated workflow friction locally, without uploading project data. | Offered after a merge, or when the same obstacle occurs twice. |
+| `harness:feedback` | Drafts generic feedback locally and optionally submits it to GitHub after preview and explicit approval. | `/feedback`, offered after a merge, or when the same obstacle occurs twice. |
 | `harness:gardening` | Reviews pending feedback and recent handoffs, and proposes one scoped improvement for a recurring failure or stale guidance. | Ask to improve the harness from recurring failures. |
 
 ## Agents
@@ -87,6 +87,24 @@ Say these to the coordinator in plain words; the `harness:harness`, `harness:tas
 | "drop it", "abandon" | It abandons the task, asking first whether to stop a running agent. |
 | "clean up" | It removes the worktrees, local branches and local state of finished tasks. |
 | "set up the harness", "check the harness setup", "upgrade the harness" | It adopts, reports on, or upgrades the harness in the project. |
+
+## Project rules and feedback
+
+Keep project-specific rules outside the `AGENTS.md` harness markers, preferably under `## Project rules`, linking to `docs/ARCHITECTURE.md` instead of copying its contents.
+Only when `init` creates an absent `AGENTS.md` does it add one empty project-rules section after the end marker.
+Existing files receive no project-rules scaffold.
+Repeated `init` leaves existing managed content unchanged; `upgrade` replaces managed content and preserves outside text byte for byte.
+If the managed block differs, `doctor` warns that `upgrade` replaces it and advises moving project-specific rules outside first.
+This read-only advisory neither classifies custom content nor changes the exit-status rules.
+
+`/feedback` creates and preserves a local draft at `feedback/pending/<id>.md` in the current repository checkout/worktree, including when invoked from a subdirectory.
+Drafts are not automatically Git-ignored; there are no automatic commits, uploads, or issues.
+Optional submission targets only `https://github.com/iarekk/agent-harness`, not the current project's origin or an enterprise host.
+The skill shows the exact sanitized issue title and body, destination, active `gh` login, and host `github.com`, then waits for fresh explicit approval of that exact submission, even in YOLO mode.
+Tool permission, initial invocation, general consent, silence, and prior approval are not submission approval.
+It rechecks the identity before issue creation; an identity change requires a new preview and approval, and it never switches accounts automatically.
+Only generic feedback is sent, never raw project data, code, paths, names, or secrets.
+Cancellation, unavailable authentication, or submission failure leaves the draft intact and produces no claim of success; success returns the issue URL.
 
 ## Glossary
 

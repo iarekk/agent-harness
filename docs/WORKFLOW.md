@@ -97,8 +97,26 @@ The coordinator stops and asks you at these points; everything else runs without
 | Decline a reviewer's request | `harness:pr` | Before declining a human reviewer's request or going beyond the approved brief. |
 | Merge | `harness:pr` | Only when you ask; it squash-merges once the checks allow. |
 | Record an ADR or feedback | `harness:pr` | After a merge, when a decision constrains future work or the workflow caused friction. |
+| Submit feedback issue | `harness:feedback` | After previewing the exact sanitized content, destination, active `gh` login and host; fresh explicit approval is required even in YOLO mode. |
 | Stop an agent before abandoning | `harness:task` | When you drop a task while an agent or check is still running. |
 | Change repository settings | `harness:setup` | Before setting your email, merge settings, CI requirements or branch protection. |
+
+## Project rules and feedback
+
+Keep project-specific rules outside the `AGENTS.md` harness markers, preferably under `## Project rules`, and link to `docs/ARCHITECTURE.md` instead of copying its contents.
+`init` scaffolds one empty project-rules section only when creating an absent `AGENTS.md`; existing files receive no scaffold.
+`upgrade` replaces the managed content while preserving outside text byte for byte, including project rules.
+When the managed block differs, `doctor` warns about replacement and advises moving project-specific rules outside first, without writing, classifying custom content, or changing exit-status semantics.
+
+`/feedback` creates and preserves `feedback/pending/<id>.md` in the current repository checkout/worktree, even from a subdirectory.
+Drafts are not automatically Git-ignored; there are no automatic commits, uploads, or issues.
+The optional submission flow targets only `https://github.com/iarekk/agent-harness`, not the adopting project's origin or an enterprise host.
+It previews the exact sanitized issue title and body, destination, active `gh` login, and host `github.com`, then waits for fresh explicit approval of that exact submission, even in YOLO mode.
+Tool permission, initial invocation, general consent, silence, and prior approval are not submission approval.
+The skill rechecks the identity before issue creation; an identity change requires a new preview and approval, never an automatic account switch.
+Never send raw project data, code, paths, names, or secrets.
+Cancellation, unavailable authentication, or submission failure leaves the draft intact and produces no claim of success; success returns the issue URL.
+See [the feedback skill](../skills/feedback/SKILL.md) for the approval and identity-recheck procedure.
 
 ## How roles reply and check work
 
