@@ -4,6 +4,7 @@
 
 Implemented all six criteria and the UAT documentation follow-up.
 Coordinator verification passed and independent review found no blockers.
+Pull request: https://github.com/iarekk/agent-harness/pull/23.
 
 - Managed guidance places project-specific rules outside the markers and explains replacement on upgrade.
 - Only an absent `AGENTS.md` receives the empty project-rules scaffold and architecture-link comment.
