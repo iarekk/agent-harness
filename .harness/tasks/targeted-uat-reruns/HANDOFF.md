@@ -112,3 +112,5 @@ Updated skills must be loaded after merge; static checks do not prove agent comp
 - Tokens: about 2738596 (approximate)
 - Budget: 30 minutes, unlimited tokens
 - Overruns: none
+
+Pull request: https://github.com/iarekk/agent-harness/pull/24
