@@ -32,7 +32,7 @@ This skill targets GitHub through `gh`; on other hosts, say so and stop at a pus
      Keep the approved meaning; don't add decisions that nobody made.
      If `BRIEF.md` "Risk and approvals" records approvals, list each one here: the category, who approved it, and the note.
      Omit the section only when there were no decisions and no approvals.
-   - **Verification**: brief results, including the user acceptance outcome from `HANDOFF.md`: which scenarios passed, or that acceptance was skipped and why.
+   - **Verification**: brief results, including the user acceptance outcome from `HANDOFF.md`: distinguish executed, carried-forward, failed, and not-run evidence with limitations, or that acceptance was skipped and why.
    Leave out harness internals, local paths, statuses, agent workflow, and follow-up suggestions.
 4. For feature tasks, or any task with recorded decisions or approvals, have `harness:reviewer` check the draft against `BRIEF.md`, `HANDOFF.md`, and the change.
    Supply the final committed diff against the PR's base, or reuse the already-reviewed patch if it describes that change; give the current task documents separately.
@@ -56,7 +56,12 @@ This skill targets GitHub through `gh`; on other hosts, say so and stop at a pus
    Changes to behavior, API, or scope need an independent review and a bound disposition per `harness:review`.
 5. If a fix changes behavior, a decision, or scope, record the new decision and its reason in `BRIEF.md`, and note the fixes in `HANDOFF.md`.
 6. Commit the fixes and document updates together.
-7. Run acceptance per `harness:uat`, including the review binding check even for a small fix: rerun the scenarios the fix affects, or record a skip with a reason when none do.
+7. Run acceptance per `harness:uat`, including the review binding check even for a small fix.
+   Use its bounded-fix ledger and dependency closure: rerun the failed step and dependent steps only with demonstrated independence, otherwise expand to affected scenarios or the relevant suite.
+   Missing provenance or unbounded impact requires broader coverage, not an inherited pass; record a new aggregate outcome through `task uat`.
+   Present scope, estimated cost or unknown, carry-forward rationale, and applicable choices before delegation at the existing 80% threshold or when cost exceeds remaining budget.
+   Apply documented isolation and owner-authored maturity policy, or conservative sequential coverage when unavailable.
+   Record a skip with a reason only under the UAT skip rules when no scenario applies or can be derived.
    It records the outcome, commits the handoff, and ends at `ready`.
 8. Push without force, then run `task status in-pr`.
    Update the PR description with `gh pr edit --body-file` if a decision or behavior changed, or if the acceptance outcome changed (its Verification section).

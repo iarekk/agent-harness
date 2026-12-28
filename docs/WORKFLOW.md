@@ -93,6 +93,7 @@ The coordinator stops and asks you at these points; everything else runs without
 | Suspected stall | `harness:harness` | When the watchdog sees no progress: wait, nudge the agent, or stop it. |
 | Non-blocking review findings | `harness:harness` | When the reviewer raises a finding that needs a decision but doesn't block. |
 | Failed acceptance that questions the brief | `harness:uat` | When a failure suggests the brief, not the code, is wrong. |
+| Acceptance scope and cost | `harness:uat` / `harness:harness` / `harness:pr` | Before delegation at the existing 80% threshold or when estimated acceptance cost exceeds remaining budget: scope, cost or unknown, carry-forward rationale, and applicable choices. |
 | Open a PR | `harness:harness` / `harness:pr` | When the task is `ready`; nothing is pushed until you ask. |
 | Decline a reviewer's request | `harness:pr` | Before declining a human reviewer's request or going beyond the approved brief. |
 | Merge | `harness:pr` | Only when you ask; it squash-merges once the checks allow. |
@@ -128,6 +129,38 @@ Required questions, confirmations, formats, and content still apply.
 The reviewer records what is verified or unverified for each criterion and names weak or missing success- and error-path tests for each changed behavior where applicable.
 Acceptance attempts one applicable edge or error input per criterion and reports what happened or why none applies or can be exercised.
 This scrutiny does not change what blocks, what passes acceptance, or any workflow gate.
+
+## Acceptance coverage after bounded fixes
+
+After correcting only a failed acceptance command, rerun the failed step and dependent steps if independence is demonstrated; otherwise expand to affected scenarios or the relevant suite.
+Carry forward only supported unaffected passes.
+Failed, unexecuted, or unsupported steps never become carried-forward passes.
+Each carried-forward criterion/scenario/step in the handoff ledger identifies its source commit, source engine and fingerprint, observation or retained artifact reference, and one-line unaffected rationale validated against the reviewed diff.
+Missing provenance, changed prerequisites or runtime state, changed expectations, or unbounded shared-code impact expands coverage to the affected dependency closure.
+When that closure cannot be established, rerun the relevant acceptance suite fully.
+
+The corrected committed snapshot requires current passing verification and an applicable independent review disposition (or the existing justified small PR-fix exception).
+Record a new aggregate outcome through `task uat`; never relabel an old acceptance record.
+Every criterion needs an executed or valid carried-forward pass for an aggregate pass.
+Handoffs and public verification summaries distinguish executed, carried-forward, failed, and not-run evidence with limitations and preserve earlier failures as history.
+The ledger is workflow documentation with detailed artifacts in ignored task state, not a new engine record or fingerprint contract.
+
+Run independent scenarios concurrently only with project-documented safe isolation and available separate disposable runtimes.
+Report attributable results, start/end times and overlapping execution intervals, wall time, and summed scenario execution durations.
+A live isolated concurrency check must demonstrate wall time below the sum, or be reported as not run with its limitation.
+Otherwise run sequentially and record why; no device provisioning or automatic agent fan-out is added.
+
+The generated UAT starter prompts for user-surface coverage, automated-test references, dependencies, isolation, owner-declared maturity, and allowed lighter acceptance.
+Only an owner-authored pre-production policy can allow a single scoped pass without bypassing criteria or gates.
+Agents must not infer or change maturity; only the owner can declare production.
+Unknown maturity uses conservative coverage, and existing adopters' UAT documents are never overwritten.
+
+Before acceptance delegation at the existing 80% threshold or when estimated cost exceeds remaining budget, present scope, estimated cost or unknown, carry-forward rationale, and applicable choices.
+Offer supported targeted reruns, expanded coverage, an owner-authorized lighter pass when applicable, or explicit budget decisions under the watchdog policy.
+Never silently skip coverage, extend budgets, or stop execution.
+Shipping retains required CI, approvals, current-head validation, and protected squash merging.
+See [ADR 0011](adr/0011-scope-acceptance-reruns-with-provenance.md) and [the UAT skill](../skills/uat/SKILL.md) for the ledger and decision procedure.
+Skills and agents take effect after merge and `/skills reload`; no state migration is needed.
 
 ## Use it for small, medium and large work
 

@@ -109,6 +109,8 @@ Cancellation, unavailable authentication, or submission failure leaves the draft
 ## Glossary
 
 - **Acceptance**: the `in-uat` step, where the acceptance role or a person tries the reviewed change as a user and records `passed`, `failed` or `skipped` with `task uat`.
+- **Carried-forward pass**: a supported unaffected criterion/scenario/step with source commit, source engine and fingerprint, observation or retained artifact reference, and one-line unaffected rationale, not current engine evidence.
+- **Dependency closure**: the failed or changed steps and every scenario/step whose prerequisites, runtime state, shared code, or expectations depend on them.
 - **Approval**: a `- Approved: <category> by ...` line in the brief's "Risk and approvals" section, written by `task approve` on your explicit agreement.
 - **Brief**: the task's `BRIEF.md`, the agreed goal, scope, acceptance criteria and decisions, committed on the task branch.
 - **Budget**: an advisory time or token limit for a task; the watchdog warns at 80% and asks at 100%, and it never blocks a transition.
@@ -130,6 +132,36 @@ Cancellation, unavailable authentication, or submission failure leaves the draft
 - **Track**: `small` or `feature`, chosen by whether the task needs a lasting design or rollout decision.
 - **Watchdog**: the coordinator's scheduled check on a running task's budget and progress.
 - **Worktree**: the task's own Git checkout on its own branch, next to the primary checkout.
+
+## Acceptance rerun reference
+
+`harness:uat` owns the workflow-level ledger in `HANDOFF.md`, with detailed artifacts in ignored task state.
+After correcting only a failed acceptance command, rerun the failed step and dependent steps only with demonstrated independence; otherwise expand to affected scenarios or the relevant suite.
+Failed, unexecuted, or unsupported steps never become carried-forward passes.
+Each carried-forward criterion/scenario/step needs its source commit, source engine and fingerprint, observation or retained artifact reference, and one-line unaffected rationale validated against the reviewed diff.
+Missing provenance, changed prerequisites or runtime state, changed expectations, or unbounded shared-code impact expands coverage to the affected dependency closure.
+When that closure cannot be established, rerun the relevant acceptance suite fully.
+
+Require current passing verification and an applicable independent review disposition (or the existing justified small PR-fix exception) on the corrected committed snapshot.
+Record a new aggregate outcome through `task uat`; never relabel an old acceptance record.
+Every criterion needs an executed or valid carried-forward pass for an aggregate pass.
+Handoffs and public verification summaries distinguish executed, carried-forward, failed, and not-run evidence with limitations and preserve earlier failures as history.
+No evidence schema, fingerprint, lifecycle gate, or verification retry contract changes.
+
+Concurrent scenarios require project-documented safe isolation and available separate disposable runtimes.
+Report attributable results, start/end times and overlapping execution intervals, wall time, and summed scenario execution durations.
+A live isolated concurrency check must demonstrate wall time below the sum, or be reported as not run with its limitation.
+Otherwise run sequentially and record why.
+
+The generated UAT starter prompts for user-surface coverage, automated-test references, dependencies, isolation, owner-declared maturity, and allowed lighter acceptance.
+Only an owner-authored pre-production policy can allow a single scoped pass without bypassing criteria or gates.
+Agents must not infer or change maturity; only the owner can declare production.
+Unknown maturity uses conservative coverage, and existing adopters' UAT documents are never overwritten.
+Before delegation at the existing 80% threshold or when estimated cost exceeds remaining budget, present scope, estimated cost or unknown, carry-forward rationale, and applicable choices per `harness:uat`.
+Never silently skip coverage, extend budgets, or stop execution.
+Shipping retains required CI, approvals, current-head validation, and protected squash merging.
+See [ADR 0011](adr/0011-scope-acceptance-reruns-with-provenance.md).
+Skills and agents take effect after merge and `/skills reload`; no state migration is needed.
 
 ## Troubleshooting
 

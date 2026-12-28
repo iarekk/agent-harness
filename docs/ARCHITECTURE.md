@@ -55,6 +55,8 @@ Fresh verification on a changed snapshot does not renew the review; if the bindi
 For every merge path, the PR skill requires a clean recorded branch at GitHub's current head SHA and current acceptance whose engine and fingerprint match both the review disposition and passing task evidence.
 After waiting for CI or running the no-CI fresh check, the skill revalidates and requests a protected merge matched to that same SHA.
 This changes the workflow, not the engine's checks, records, or gates.
+Bounded acceptance reruns ([ADR 0011](adr/0011-scope-acceptance-reruns-with-provenance.md)) combine executed and demonstrated unaffected passes in a handoff ledger with source provenance and ignored artifacts, then record a new aggregate through `task uat`.
+Unknown dependency impact expands coverage; isolation and owner-authored maturity policy control concurrency and lighter acceptance without changing engine contracts.
 Baseline `verify`, CI, and the required fresh PR-head run for merges without CI are unchanged.
 
 Each `task.json` also records a `history` of `{"status", "at"}` entries (UTC ISO-8601, such as `2026-12-24T10:05:00+00:00`): `task new` writes `planned`, and every successful `task status` transition, including `merged` and `abandoned`, appends one; a refused transition appends nothing.

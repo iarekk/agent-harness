@@ -1,6 +1,6 @@
 {
   "name": "harness",
-  "version": "0.15.0",
+  "version": "0.16.0",
   "description": "Worktree-based planning, implementation, and independent review",
   "agents": "agents/",
   "skills": "skills/"

@@ -630,6 +630,10 @@ class HarnessTest(unittest.TestCase):
         self.configure(self.repo, {"name": "check", "argv": [sys.executable, "-c", "pass"]})
         uat = self.repo / "docs/UAT.md"
         self.assertIn("No scenarios yet; acceptance is recorded as skipped", uat.read_text())
+        starter = uat.read_bytes()
+        for prompt in (b"User surfaces:", b"Automated-test references:", b"Dependencies:",
+                       b"Step independence:", b"Owner:", b"Maturity:", b"Allowed lighter acceptance:"):
+            self.assertIn(prompt, starter)
         uat.unlink()
         self.git("add", ".")
         self.git("commit", "-m", "Adopt an older harness")
@@ -638,12 +642,45 @@ class HarnessTest(unittest.TestCase):
         engine.write_bytes(SOURCE.read_bytes().replace(f'VERSION = "{VERSION}"'.encode(), b'VERSION = "0.7.0"'))
         self.assertIn("docs/UAT.md: missing; upgrade adds it", self.cli("doctor"))
         self.assertIn("Added docs/UAT.md", self.upgrade_with_copy())
-        self.assertIn("No scenarios yet", uat.read_text())
+        self.assertEqual(uat.read_bytes(), starter)
         self.cli("doctor")
-        uat.write_text("# User acceptance\n\nOur scenarios.\n")
+        existing = b"# User acceptance\r\n\nOur scenarios.\r\nOwner policy: unknown.\n"
+        uat.write_bytes(existing)
+        self.cli("init")
+        self.assertEqual(uat.read_bytes(), existing)
         self.assertNotIn("Added docs/UAT.md", self.upgrade_with_copy())
-        self.assertEqual(uat.read_text(), "# User acceptance\n\nOur scenarios.\n")
+        self.assertEqual(uat.read_bytes(), existing)
         self.cli("doctor")
+
+    def test_bounded_fix_records_new_aggregate_without_extending_engine_schema(self):
+        tree = self.setup_task()
+        state = self.repo / ".harness/state/sample-task"
+        self.cli("verify", "--task", cwd=tree)
+        self.cli("task", "status", "in-review", cwd=tree)
+        self.accept(tree, "failed", "--reason", "step 2 command failed")
+        previous = json.loads((state / "uat.json").read_text())
+        self.cli("task", "status", "in-progress", cwd=tree)
+        (tree / "command.txt").write_text("corrected command")
+        self.git("add", "command.txt", cwd=tree)
+        self.git("commit", "-m", "Correct bounded acceptance command", cwd=tree)
+        self.assertIn("Passing evidence is missing or stale",
+                      self.cli("task", "status", "in-review", cwd=tree, code=2))
+        self.cli("verify", "--task", cwd=tree)
+        self.cli("task", "status", "in-review", cwd=tree)
+        self.cli("task", "status", "in-uat", cwd=tree)
+        self.assertIn("Acceptance failed", self.cli("task", "status", "ready", cwd=tree, code=2))
+        handoff = tree / ".harness/tasks/sample-task/HANDOFF.md"
+        handoff.write_text("# Handoff\n\n## User acceptance\n\n"
+                           "Step 1 carried-forward; step 2 executed; earlier step 2 failed.\n")
+        self.git("commit", "-am", "Record workflow ledger", cwd=tree)
+        self.cli("task", "uat", "passed", cwd=tree)
+        current = json.loads((state / "uat.json").read_text())
+        self.assertEqual(set(current), {"outcome", "reason", "fingerprint", "engine"})
+        self.assertEqual((current["outcome"], current["reason"], current["engine"]),
+                         ("passed", None, VERSION))
+        self.assertNotEqual(current["fingerprint"], previous["fingerprint"])
+        self.assertEqual(current["fingerprint"], json.loads((state / "evidence.json").read_text())["fingerprint"])
+        self.cli("task", "status", "ready", cwd=tree)
 
     def test_upgrade_refuses_while_a_task_is_active(self):
         self.legacy_layout(old="merged", busy="in-review")
