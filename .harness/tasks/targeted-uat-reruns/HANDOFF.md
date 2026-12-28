@@ -84,19 +84,31 @@ Static wording tests do not prove live agent compliance or external-runtime prov
 
 ## User acceptance
 
-Not run for this task; no aggregate acceptance outcome was recorded.
-Executed evidence consists of the focused documentation tests and disposable CLI regressions above.
-Carried-forward task acceptance evidence: none.
-Failed evidence consists of the earlier wording-contract checks, subsequently corrected and rerun successfully.
-Not-run evidence and its limitations are listed above; missing live execution prevents a claim of runtime savings or demonstrated acceptance-agent behavior.
-The workflow ledger remains manually reviewed: the engine intentionally does not establish step independence or external runtime provenance.
-Shipping still requires current verification, applicable review, current acceptance, required CI and approvals, current-head validation, and protected squash merging.
-Skills and agents take effect only after merge into the plugin checkout and `/skills reload`.
+The acceptance role passed the targeted pre-merge public CLI and documented workflow-contract scope on commit 2e82aad, with 17 disposable fixture assertions passing.
+The review binding above remained applicable and the worktree stayed clean.
+1. Passed manual CLI subset and static contract: Alpha ran once; initial Beta failed, its dependent step was not run; after the command-only correction Beta and its dependent observation passed.
+2. Passed fixture ledger and static contract: retained Alpha includes source commit, engine/fingerprint, observation and unaffected rationale; initial failure and not-run history remain visible.
+3. Passed static fallback contract: changed prerequisites, runtime, expectations and unknown impact require expanded coverage; live judgment trials were not run.
+4. Passed CLI and static binding contract: stale verification was refused, failed acceptance blocked ready, corrected snapshot received a new aggregate with unchanged schema.
+The fixture does not enforce or demonstrate independent review judgment.
+5. Passed conditional concurrency contract by inspection; live overlap not run because independent disposable live runtimes were unavailable.
+The fixture ran sequentially and no runtime savings are claimed.
+6. Passed public adoption checks: generated starter contains all requested prompts, init/upgrade preserve mixed-line-ending custom UAT bytes, and upgrade restores a missing starter.
+Owner authorization rules passed static inspection; live lighter acceptance was not run.
+7. Passed static decision rehearsal for 80%, estimated over-budget, unknown-cost and ambiguous-extension cases.
+Live threshold prompts were not run.
+8. Passed evidence distinctions and protected shipping contract inspection, including missing-reason CLI error probes.
+Live publication, CI and merge had not run at acceptance time.
+Artifacts retain the detailed report, CLI transcripts, source and corrected snapshots, provenance ledger and cleanup assertions in ignored acceptance storage.
+Carried-forward task acceptance evidence: none; only Alpha in the disposable rehearsal was reused.
+Earlier expected fixture failures and wording-test failures are retained as corrected history, not current product failures.
+The full post-merge/reload interactive procedure, live rejection/fallback orchestration, concurrency, owner-authorized lighter pass and live budget prompts remain not run.
+Updated skills must be loaded after merge; static checks do not prove agent compliance or external-runtime independence.
 
 ## Time and usage
 
 - Track: feature, 8 acceptance criteria
-- Elapsed: 9 minutes
-- Tokens: unknown
+- Elapsed: 15 minutes
+- Tokens: about 2738596 (approximate)
 - Budget: 30 minutes, unlimited tokens
 - Overruns: none
