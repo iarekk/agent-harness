@@ -19,7 +19,7 @@ import threading
 import time
 
 
-VERSION = "0.15.0"
+VERSION = "0.16.0"
 SOURCE = Path(__file__).resolve()
 ENGINE = ".harness/harness.py"
 CONFIG = "harness.json"
@@ -1448,6 +1448,10 @@ pass:
     - Given: <starting state and data>
     - When: <exact command or user action>
     - Then: <what the user observes: output, response, screen>
+    - User surfaces: <commands, endpoints, screens, or imports covered; gaps and why>
+    - Automated-test references: <test names or commands; what still needs user acceptance>
+    - Dependencies: <prerequisite scenarios/steps, setup, runtime state, and shared code>
+    - Step independence: <why a failed step can be rerun without invalidating other passes>
 
 Examples by project type:
 
@@ -1461,11 +1465,28 @@ Examples by project type:
 Name what the acceptance role keeps as proof: logs, command output, responses, or screenshots. It
 writes them under the ignored `.harness/state/<id>/uat/` folder and summarizes them in the task's
 `HANDOFF.md` under `## User acceptance`.
+Distinguish executed, carried-forward, failed, and not-run evidence with limitations.
+For each carried-forward criterion/scenario/step, retain the source commit, source engine and fingerprint, observation or artifact reference, and a one-line unaffected rationale.
+After a bounded fix, rerun the failed step and dependent steps only with demonstrated independence.
+Missing provenance, changed prerequisites or runtime state, changed expectations, or unbounded shared-code impact expands to the affected dependency closure; if unknown, rerun the relevant suite.
+Require current passing verification and applicable review on the corrected committed snapshot, then record a new aggregate outcome through task uat; never relabel an old acceptance record.
 
 ## Isolation
 
 Several task worktrees can run at once. Say how a scenario avoids clashes: ports, databases, data
 directories, and caches per worktree, and how to clean them up.
+Run independent scenarios concurrently only with documented safe isolation and available separate disposable runtimes; otherwise run sequentially and record why.
+Capture attributable results and start/end times with overlapping execution intervals.
+For a live isolated concurrency check, report wall time below summed scenario execution durations, or report not run with its limitation.
+
+## Owner-declared maturity and allowed lighter acceptance
+
+Owner: <who authored this policy>
+Maturity: <unknown / pre-production / production; only the owner can declare production>
+Allowed lighter acceptance: <none by default; owner-authorized pre-production single scoped pass, with scope and rationale, without bypassing acceptance criteria, verification, review, or gates>
+Agents must not infer or change maturity; unknown maturity uses conservative coverage.
+Before delegation at the existing 80% budget threshold or when estimated cost exceeds remaining budget, present scope, estimated cost or unknown, carry-forward rationale, and applicable choices.
+Never silently skip coverage, extend budgets, or stop execution.
 
 ## Growing this document
 

@@ -41,6 +41,8 @@ When resuming a task, read `task show` and `HANDOFF.md` and continue from the re
 6. Once the review has no blocking findings, commit the task work to its branch without asking: a local commit is safe and reversible.
    Use a message describing the change; committing unchanged verified inputs needs no new full run.
    Then run user acceptance per `harness:uat`, which checks that the disposition still applies before entering `in-uat`.
+   Before acceptance delegation at the existing 80% threshold or when estimated acceptance cost exceeds remaining budget, present scope, estimated cost or unknown, carry-forward rationale, and applicable choices per `harness:uat`.
+   Apply its bounded-fix dependency closure, provenance ledger, isolation, and owner-authorized lighter acceptance rules; never silently skip coverage, extend budgets, or stop execution.
    Run the `harness:acceptance` role against `docs/UAT.md`, record the outcome in `HANDOFF.md` and with `task uat`, fill in `## Time and usage` (format below) and commit the handoff, then move to `ready` on a pass or a skip with a reason.
    On a failure, return to `in-progress`.
    Don't stop at `in-review` after a clean review.
@@ -101,6 +103,7 @@ If usage can't be read, say "tokens: unknown" and skip token thresholds.
 Never guess a number.
 
 **At 80%** of a budget value, warn the user once per value, separately for time and tokens, for example `Time: 96 of 120 minutes (80%)` or `Tokens: about 160,000 of 200,000 (approximate, 80%)`.
+Before acceptance delegation at or beyond that threshold, present scope, estimated cost or unknown, carry-forward rationale, and applicable choices under `harness:uat`, even if the threshold warning was already sent.
 When `elapsed_seconds` is `null`, skip time thresholds and say once that elapsed time is unknown.
 
 **At 100%**, tell the running agent to wrap up: finish its current step, leave the worktree consistent, and report.

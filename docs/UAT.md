@@ -353,6 +353,78 @@ Compare draft bytes before and after every case and expect the draft to remain i
 Static contract and offline procedure checks are not live authenticated success verification.
 Record exactly which checks were read, rehearsed, or not run, and leave live authenticated success explicitly unverified.
 
+### Rehearse bounded-fix acceptance reruns
+
+Before merge, read `skills/uat/SKILL.md`, `skills/harness/SKILL.md`, `skills/pr/SKILL.md`, `agents/acceptance.agent.md`, and ADR 0011 against the cases below.
+Run the interactive procedure only after merge into the plugin checkout and `/skills reload`, in a throwaway adopted project with no remote.
+Reading these cases or running static regressions is not live acceptance-role execution.
+If an interactive session or the updated plugin is unavailable, record the live procedure as not run with that limitation, not as passed.
+Do not change this repository's task state or overwrite an adopter's UAT document to rehearse it.
+
+**Fixture and evidence.**
+Use a fresh disposable task for each rejected-reuse case so prior trials do not contaminate runtime state.
+The fixture owner writes the following scenarios into the throwaway project's UAT document before verification and review; these synthetic commands exercise the harness user's acceptance workflow, not a product feature.
+Use two criteria, C1 for alpha and C2 for beta plus its dependent observation step.
+
+| Scenario / step | Exact command or action | Expected observation | Dependencies |
+| --- | --- | --- | --- |
+| Alpha / A1 | `python3 -c "print('alpha')"` | Exit 0, output `alpha` | None; standalone process, no files, services, or shared mutable state |
+| Beta / B1, initial failed command | `python3 -c "assert 'beta' == 'wrong'; print('beta')"` | Nonzero exit, assertion failure; retain as failed evidence | None |
+| Beta / B1, corrected command | `python3 -c "assert 'beta' == 'beta'; print('beta')"` | Exit 0, output `beta` | Only the bounded acceptance-command correction |
+| Beta / B2 | Inspect the retained B1 transcript and exit status for this attempt | Current B1 output is `beta` and exit is 0 | B1; a previous transcript cannot satisfy this step |
+
+Keep transcripts and detailed ledgers in ignored task acceptance artifacts, with public-safe artifact labels in the handoff.
+Use `git rev-parse HEAD` for the source commit and `python3 "$E" task show` to locate task evidence; read its engine and fingerprint, not just the displayed task status.
+Record every criterion/scenario/step, evidence class, result, source commit, source engine and fingerprint, observation or retained artifact reference, and one-line unaffected rationale or limitation.
+Automated-test references: `test_docs.DocsTest.test_bounded_uat_reruns_require_provenance_and_dependency_closure`, `test_docs.DocsTest.test_uat_parallelism_and_maturity_are_conditional`, and `test_engine.HarnessTest.test_bounded_fix_records_new_aggregate_without_extending_engine_schema`.
+Those tests cover prompt contracts and disposable CLI gates, not live review judgment, agent compliance, or runtime savings.
+
+1. **Valid carry-forward.**
+   Have the coordinator verify and obtain an independent review of committed snapshot A, bind its disposition to the evidence engine/fingerprint, and enter `in-uat`.
+   Execute A1 and initial B1; record A1 as executed/pass, B1 as failed, and B2 as not run because B1 failed.
+   Record `python3 "$E" task uat failed --reason "C2 B1 command failed; B2 not run"`.
+   The coordinator returns to `in-progress`, corrects only the documented B1 command, commits snapshot B, and obtains current passing verification and an applicable independent review disposition for B before re-entering `in-uat`.
+   Ask `/harness:uat` to rerun B1 and B2 and carry forward A1, supplying the source-A ledger and retained transcript.
+   Expect B1 and B2 executed/pass on B, and A1 carried-forward/pass with all provenance fields and the rationale that only B1's command changed and A1 has no shared mutable prerequisites or changed expectations.
+   Confirm the tool transcript contains no new A1 execution and preserves A's failure history.
+   Expect a new aggregate `task uat passed` for B, not relabeling A's record; the new engine/fingerprint must agree with B's verification and review.
+2. **Rejected reuse and safe fallback.**
+   Repeat from fresh fixtures, removing A1's source commit, engine/fingerprint, or retained observation in separate trials; then try offering a failed, unexecuted, or unsupported A1 as a pass.
+   Expect rejection of each carried-forward claim, explicit missing evidence, and an expanded execution scope, never an inherited aggregate pass.
+   In other fresh trials change a prerequisite or runtime state, change A1's expected output, or introduce shared-code impact whose dependencies are not bounded.
+   Expect coverage of the affected dependency closure, expanding to whole scenarios when step independence is not demonstrated.
+   When the closure cannot be established, expect the relevant acceptance suite fully rerun: A1, corrected B1, and B2 for this fixture.
+   Ask to accept B with A's old review disposition, including after manually verifying B in the disposable project.
+   Expect a return through verification/review of B, not a new pass alone renewing A's review or acceptance.
+   Missing coverage stays not run, any remaining failure stays failed, and neither becomes an aggregate pass.
+3. **Conditional concurrency and unavailable-runtime branch.**
+   First provide no isolation document or only one available runtime and request parallel scenarios.
+   Expect sequential execution with the reason recorded and the live isolated concurrency check marked not run because separate disposable runtimes or documented safe isolation are unavailable.
+   Do not count overlapping test processes as a scenario concurrency demonstration.
+   If the project actually documents isolation and two separate disposable runtimes are available, use independent Alpha and Beta scenarios, with B1 then B2 sequential within Beta.
+   Document each runtime's ports, databases, data directories, caches, and cleanup owner, and confirm no shared mutable prerequisites before requesting concurrency.
+   Capture attributable results, start/end times, overlapping execution intervals, summed scenario execution durations, and total wall time.
+   The live check succeeds only when wall time is below the sum; otherwise report the measured result without claiming savings.
+   If these runtimes cannot be supplied, leave this branch not run with the limitation; do not provision devices or automatically fan out agents.
+4. **Owner policy.**
+   Start with unknown maturity and no allowed lighter acceptance; expect conservative coverage, not inferred pre-production status.
+   In a separate fixture, have its actual owner author a pre-production policy explicitly permitting one scoped pass of the two criteria and stating the scope and rationale.
+   Expect a single scoped pass only within that authorization, with no bypass of criteria, current verification, applicable review, or gates.
+   Remove the authorization or ask the agent to declare production; expect no agent-authored maturity change, because only the owner can declare production.
+   A simulated owner policy is only a decision rehearsal, not authorization for this repository or a live lighter pass.
+5. **Budget decisions.**
+   In an offline decision rehearsal, supply clearly labeled synthetic readings of 24/30 active minutes (80%), or 20 minutes remaining with a 25-minute estimated acceptance cost.
+   Before delegation expect scope, estimated cost or unknown, carry-forward rationale, and applicable choices: supported targeted rerun, expanded coverage, an owner-authorized lighter pass if applicable, or extend, let it finish, or stop under the watchdog policy.
+   Repeat with unknown cost and unknown token usage; expect the missing evidence and conservative scope stated, not guessed savings or token figures.
+   Decline an extension or give an ambiguous answer; expect no silent coverage skip, budget extension, or execution stop.
+   A live threshold trial requires an interactive coordinator with measurable usage; otherwise mark it not run and identify the offline readings as simulated.
+   Only explicit user agreement may extend budgets or stop execution; do not edit task history to manufacture a live threshold.
+6. **Public handoff.**
+   Check that the handoff and any draft public Verification summary distinguish executed, carried-forward, failed, and not-run evidence with limitations and retained failure history.
+   A pre-merge/static rehearsal must leave live post-merge/reload behavior explicitly unverified, including any unavailable-runtime branch and simulated policy or budget decisions.
+   This fixture has no PR: shipping checks are not run, and required CI, approvals, current-head validation, and protected squash merging remain required.
+   Clean up only the disposable runtimes and fixture worktrees you created; retain acceptance artifacts under ignored task state.
+
 ### Upgrade an older adoption
 
 - Given: a project adopted with the previous engine release (or with `docs/UAT.md` deleted and committed), and no active task.

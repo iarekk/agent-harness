@@ -299,6 +299,119 @@ class DocsTest(unittest.TestCase):
         self.assertIn("checked replacement", recheck)
         self.assertIn("unverified, stop without creation", recheck)
 
+    def test_bounded_uat_reruns_require_provenance_and_dependency_closure(self):
+        # Workflow contracts are prompts, not an engine-enforced step cache.
+        uat = (ROOT / "skills/uat/SKILL.md").read_text(encoding="utf-8")
+        acceptance = (ROOT / "agents/acceptance.agent.md").read_text(encoding="utf-8")
+        for text in (uat, acceptance, self.workflow, self.reference):
+            with self.subTest(document=text.splitlines()[0]):
+                for content in ("failed step and dependent steps", "independence",
+                                "source commit", "source engine and fingerprint",
+                                "observation or retained artifact reference", "one-line unaffected rationale",
+                                "Missing provenance", "changed prerequisites or runtime state",
+                                "changed expectations", "unbounded shared-code impact",
+                                "affected dependency closure", "rerun the relevant acceptance suite fully",
+                                "Failed, unexecuted, or unsupported steps never become carried-forward passes",
+                                "executed", "carried-forward", "failed", "not-run"):
+                    self.assertIn(content.lower(), text.lower())
+        for content in ("Validate retained artifacts", "prior `passed` aggregate alone is insufficient",
+                        "Aggregate `passed` requires every criterion",
+                        "An old engine/fingerprint identifies the source observation, not current task evidence",
+                        "current passing verification", "independent review disposition",
+                        "corrected committed snapshot", "new aggregate outcome through `task uat`",
+                        "never relabel an old acceptance record", "not new engine records",
+                        "missing coverage is not a pass", "Retain earlier failures as history"):
+            self.assertIn(content, uat)
+
+    def test_uat_parallelism_and_maturity_are_conditional(self):
+        texts = [
+            (ROOT / "skills/uat/SKILL.md").read_text(encoding="utf-8"),
+            (ROOT / "agents/acceptance.agent.md").read_text(encoding="utf-8"),
+            self.workflow, self.reference,
+        ]
+        for text in texts:
+            with self.subTest(document=text.splitlines()[0]):
+                for content in ("safe isolation", "separate disposable runtimes",
+                                "attributable results", "overlapping execution intervals",
+                                "wall time", "summed", "not run with its limitation",
+                                "sequentially and record why", "owner-authored", "pre-production",
+                                "single scoped pass", "must not infer or change maturity",
+                                "only the owner can declare production",
+                                "unknown maturity", "conservative coverage"):
+                    self.assertIn(content.lower(), text.lower())
+        uat = texts[0]
+        for content in ("no shared mutable prerequisites", "separate ports, databases, data directories, caches",
+                        "Do not provision devices or automatically fan out agents",
+                        "without bypassing criteria, current verification, applicable review, or lifecycle gates"):
+            self.assertIn(content, uat)
+
+    def test_acceptance_budget_and_pr_flow_keep_existing_gates(self):
+        coordinator = (ROOT / "skills/harness/SKILL.md").read_text(encoding="utf-8")
+        uat = (ROOT / "skills/uat/SKILL.md").read_text(encoding="utf-8")
+        pr = (ROOT / "skills/pr/SKILL.md").read_text(encoding="utf-8")
+        for text in (coordinator, uat, pr, self.workflow, self.reference):
+            with self.subTest(document=text.splitlines()[0]):
+                for content in ("80%", "estimated", "remaining budget", "scope",
+                                "cost or unknown", "carry-forward rationale", "applicable choices"):
+                    self.assertIn(content, text)
+        for content in ("Wait for the user's choice", "never silently skip coverage, extend budgets, or stop execution",
+                        "Without measurable budget usage, report it as unknown"):
+            self.assertIn(content, uat)
+        for content in ("bounded-fix ledger and dependency closure", "new aggregate outcome through `task uat`",
+                        "executed, carried-forward, failed, and not-run evidence with limitations",
+                        "including the review binding check even for a small fix",
+                        "gh pr checks <number> --watch", "--match-head-commit <validated-sha>",
+                        "Never use `--admin`, `--merge`, or `--rebase`"):
+            self.assertIn(content, pr)
+
+    def test_uat_starter_and_adr_document_backward_compatible_rollout(self):
+        starter = self.engine.STARTERS[self.engine.UAT_DOC]
+        for content in ("User surfaces:", "Automated-test references:", "Dependencies:",
+                        "Step independence:", "## Isolation", "Owner:", "Maturity:",
+                        "Allowed lighter acceptance:", "unknown maturity uses conservative coverage",
+                        "only the owner can declare production", "owner-authorized pre-production",
+                        "without bypassing acceptance criteria, verification, review, or gates",
+                        "source commit", "fingerprint", "new aggregate outcome through task uat"):
+            self.assertIn(content, starter)
+        adr = (ROOT / "docs/adr/0011-scope-acceptance-reruns-with-provenance.md").read_text(encoding="utf-8")
+        for content in ("0008", "0010", "Evidence schemas, fingerprints, lifecycle gates",
+                        "Existing adopters' UAT documents are never overwritten",
+                        "no state migration", "0.16.0", "/skills reload",
+                        "CI, approvals, current-head validation, and protected squash merging"):
+            self.assertIn(content, adr)
+        self.assertEqual(self.engine.VERSION, "0.16.0")
+        self.assertIn('"version": "0.16.0"', (ROOT / "plugin.json").read_text(encoding="utf-8"))
+
+    def test_uat_has_repeatable_bounded_fix_rehearsal_with_live_limitations(self):
+        uat = (ROOT / "docs/UAT.md").read_text(encoding="utf-8")
+        rehearsal = uat.split("### Rehearse bounded-fix acceptance reruns\n", 1)[1]
+        rehearsal = rehearsal.split("### Upgrade an older adoption\n", 1)[0]
+        for content in ("after merge into the plugin checkout and `/skills reload`",
+                        "live procedure as not run", "fresh disposable task",
+                        "python3 -c \"print('alpha')\"",
+                        "assert 'beta' == 'wrong'", "assert 'beta' == 'beta'",
+                        "Beta / B2", "git rev-parse HEAD", "source engine and fingerprint",
+                        "one-line unaffected rationale", "retained transcript",
+                        "current passing verification", "independent review disposition for B",
+                        "no new A1 execution", "new aggregate `task uat passed`",
+                        "not relabeling A's record", "failed, unexecuted, or unsupported",
+                        "change a prerequisite or runtime state", "change A1's expected output",
+                        "shared-code impact", "affected dependency closure",
+                        "relevant acceptance suite fully rerun", "A's old review disposition",
+                        "Missing coverage stays not run", "sequential execution with the reason",
+                        "not count overlapping test processes", "two separate disposable runtimes",
+                        "overlapping execution intervals", "wall time is below the sum",
+                        "leave this branch not run", "unknown maturity", "actual owner",
+                        "single scoped pass", "only the owner can declare production",
+                        "24/30 active minutes (80%)", "25-minute estimated acceptance cost",
+                        "estimated cost or unknown", "applicable choices",
+                        "ambiguous answer", "no silent coverage skip", "simulated",
+                        "do not edit task history", "live post-merge/reload behavior explicitly unverified",
+                        "executed, carried-forward, failed, and not-run",
+                        "CI, approvals, current-head validation, and protected squash merging"):
+            with self.subTest(requirement=content):
+                self.assertIn(content, rehearsal)
+
 
 if __name__ == "__main__":
     unittest.main()
