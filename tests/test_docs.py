@@ -379,8 +379,123 @@ class DocsTest(unittest.TestCase):
                         "no state migration", "0.16.0", "/skills reload",
                         "CI, approvals, current-head validation, and protected squash merging"):
             self.assertIn(content, adr)
-        self.assertEqual(self.engine.VERSION, "0.16.0")
-        self.assertIn('"version": "0.16.0"', (ROOT / "plugin.json").read_text(encoding="utf-8"))
+        self.assertEqual(self.engine.VERSION, "0.17.0")
+        self.assertIn('"version": "0.17.0"', (ROOT / "plugin.json").read_text(encoding="utf-8"))
+
+    def test_device_acceptance_contracts(self):
+        # Static prompt contracts do not establish observed role behavior.
+        def read(path):
+            return (ROOT / path).read_text(encoding="utf-8")
+
+        for path in ("agents/planner.agent.md", "skills/start/SKILL.md"):
+            text = read(path)
+            for content in ("proof level", "automated test", "device-only check", "document inspection",
+                            "evidence source", "Device gate", "residual observations", "None",
+                            "automated UI tests"):
+                with self.subTest(path=path, requirement=content):
+                    self.assertIn(content, text)
+        implementer = read("agents/implementer.agent.md")
+        for content in ("Do not call device tools without an approved brief Device gate",
+                        "None or a missing gate authorizes no device calls",
+                        "duplicate acceptance preflight", "purpose, snapshot/build identity, actions, and observations",
+                        "does not automatically qualify as acceptance", "provenance"):
+            self.assertIn(content, implementer)
+        reviewer = read("agents/reviewer.agent.md")
+        for content in ("newly duplicated device coverage", "non-blocking waste",
+                        "named test and repeated step", "Retain blockers for missing criterion support",
+                        "Static prompt checks do not prove observed role behavior",
+                        "live independent reviewer rehearsal"):
+            self.assertIn(content, reviewer)
+        for path in ("agents/acceptance.agent.md", "skills/uat/SKILL.md"):
+            text = read(path)
+            for content in ("Device gate", "None or a missing gate", "verified-snapshot artifacts",
+                            "safe disposable emulator snapshots", "snapshot/build identity",
+                            "starting state, prerequisites, and isolation",
+                            "Unknown identity does not justify reuse", "full dumps",
+                            "screenshots only on failure", "explicitly approved visual criteria",
+                            "Batch compatible actions", "planned/actual actions", "artifact counts/references",
+                            "overruns with reasons", "limits", "never silently stop execution or remove coverage"):
+                with self.subTest(path=path, requirement=content):
+                    self.assertIn(content.lower(), text.lower())
+        uat = read("skills/uat/SKILL.md")
+        cost = "\n".join(section(uat, "Scope, cost, and budget decision"))
+        for content in ("Before every acceptance delegation", "scenario steps including setup/probes",
+                        "or explain unknowns", "Pass those estimates", "numeric action/dump limits",
+                        "do not invent universal caps or conversions", "80%", "remaining budget",
+                        "Wait for the user's choice", "never silently skip coverage, extend budgets, or stop execution"):
+            self.assertIn(content, cost)
+        delegate = uat.split("2. **Delegate.**", 1)[1].split("3. **Record", 1)[0]
+        self.assertIn("action/dump estimates (or explained unknowns)", delegate)
+        self.assertIn("numeric action/dump limits", delegate)
+        coordinator = read("skills/harness/SKILL.md")
+        self.assertIn("Before every acceptance delegation", coordinator)
+        self.assertIn("including setup/probes (or explain unknowns)", coordinator)
+        for text in (self.workflow, self.reference):
+            for content in ("proof level", "Device gate", "planned/actual actions",
+                            "non-blocking waste", "missing criterion support", "0.17.0", "/skills reload"):
+                self.assertIn(content, text)
+
+    def test_synthetic_device_ledger_accounts_for_probes_dumps_and_overruns(self):
+        # Arithmetic rehearsal only: these rows deliberately remain not-run, not passes.
+        uat = (ROOT / "docs/UAT.md").read_text(encoding="utf-8")
+        rehearsal = uat.split("### Rehearse lean device planning and the summary ledger\n", 1)[1]
+        rehearsal = rehearsal.split("### Rehearse an independent review", 1)[0]
+        header, rows = table(rehearsal.splitlines())
+        skill = (ROOT / "skills/uat/SKILL.md").read_text(encoding="utf-8")
+        ledger_header, _ = table(section(skill, "Bounded-fix reruns and evidence ledger"))
+        self.assertEqual(header, ledger_header)
+        self.assertEqual(len(rows), 2)
+        totals = [0, 0, 0, 0]
+        artifacts = [0, 0]
+        for row in rows:
+            self.assertEqual(len(row), len(header))
+            self.assertEqual(row[1:5], ["not-run", "not run", "synthetic", "synthetic / synthetic"])
+            counts = re.fullmatch(r"actions (\d+) / (\d+); dumps (\d+) / (\d+)", row[7])
+            self.assertIsNotNone(counts)
+            planned_actions, actual_actions, planned_dumps, actual_dumps = map(int, counts.groups())
+            limits = list(map(int, row[8].split(" / ")))
+            self.assertEqual(limits, [planned_actions, planned_dumps])
+            if actual_actions > limits[0] or actual_dumps > limits[1]:
+                self.assertIn(f"actions +{actual_actions - limits[0]}", row[10])
+                self.assertIn(f"dumps +{actual_dumps - limits[1]}", row[10])
+                self.assertIn("diagnostic dump", row[10])
+            else:
+                self.assertEqual(row[10], "none")
+            totals = [total + count for total, count in zip(
+                totals, (planned_actions, actual_actions, planned_dumps, actual_dumps))]
+            planned_artifacts, actual_artifacts, _ = row[9].split(" / ", 2)
+            artifacts[0] += int(planned_artifacts)
+            artifacts[1] += int(actual_artifacts)
+            if int(actual_artifacts) > int(planned_artifacts):
+                self.assertIn(f"artifacts +{int(actual_artifacts) - int(planned_artifacts)}", row[10])
+        self.assertEqual(totals, [6, 7, 2, 3])
+        self.assertEqual(artifacts, [1, 2])
+        self.assertIn("two setup actions", rehearsal)
+        self.assertIn("one edge probe", rehearsal)
+        self.assertIn("limits never silently stop execution or remove criterion support", rehearsal)
+
+    def test_device_rollout_requires_live_rehearsal_and_comparable_measurements(self):
+        adr = (ROOT / "docs/adr/0012-keep-device-acceptance-residual-and-observable.md").read_text()
+        for content in ("0011", "0009", "0.17.0", "Existing adopter UAT documents are never overwritten",
+                        "no state migration", "CI, retry rules, approvals, and merge-head validation remain unchanged",
+                        "not a release prerequisite", "not independently verified", "3x improvement"):
+            self.assertIn(content, adr)
+        uat = (ROOT / "docs/UAT.md").read_text()
+        reviewer = uat.split("### Rehearse an independent review of a duplicated device step\n", 1)[1]
+        reviewer = reviewer.split("### Measure a post-reload mobile trial", 1)[0]
+        for content in ("fresh independent reviewer", "non-blocking", "missing criterion support remains blocking",
+                        "Do not execute the duplicated step", "observed role behavior", "mark it not run"):
+            self.assertIn(content, reviewer)
+        trial = uat.split("### Measure a post-reload mobile trial (follow-up only)\n", 1)[1]
+        trial = trial.split("### Upgrade an older adoption\n", 1)[0]
+        for content in ("/skills reload", "follow-up validation, not a release prerequisite",
+                        "separate owner-approved mobile scope", "comparable baseline/candidate builds",
+                        "total tool calls", "approximate tokens", "device actions", "dumps",
+                        "artifact counts/references", "wall time", "full criterion support",
+                        "64 calls", "approximately 5M tokens", "57 dumps", "approximately 12 minutes",
+                        "not independently verified", "Do not claim a 3x improvement without comparable measurements",
+                        "not run, not passing"):
+            self.assertIn(content, trial)
 
     def test_uat_has_repeatable_bounded_fix_rehearsal_with_live_limitations(self):
         uat = (ROOT / "docs/UAT.md").read_text(encoding="utf-8")

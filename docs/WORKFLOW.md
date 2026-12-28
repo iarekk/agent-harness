@@ -162,6 +162,31 @@ Shipping retains required CI, approvals, current-head validation, and protected 
 See [ADR 0011](adr/0011-scope-acceptance-reruns-with-provenance.md) and [the UAT skill](../skills/uat/SKILL.md) for the ledger and decision procedure.
 Skills and agents take effect after merge and `/skills reload`; no state migration is needed.
 
+## Residual device acceptance
+
+On both tracks, briefs and planner/start guidance require a proof level (automated test, device-only check, or document inspection) and evidence source per criterion.
+Keep the Budget line first under Goal and scope and explicitly state Device gate: None or name residual observations requiring a device.
+Prefer named automated UI tests; no device calls are authorized by None or a missing gate.
+The implementer must not run a duplicate acceptance preflight; authorized focused device work reports purpose, snapshot/build identity, actions, and observations but does not automatically qualify as acceptance.
+The reviewer flags newly duplicated device coverage as non-blocking waste while retaining blockers for missing criterion support under the approved contract.
+
+Before every acceptance delegation, estimate actions and dumps from scenario steps including setup/probes and edge/error cases, or explain unknowns, and pass estimates and scenario-specific numeric action/dump limits to acceptance.
+Do not invent universal caps or conversions to tokens or minutes.
+Existing 80% warnings, cost-versus-remaining-budget decisions, and owner choices remain intact.
+Prefer verified-snapshot artifacts and safe disposable emulator snapshots after checking snapshot/build identity, starting state, prerequisites, and isolation.
+Unknown identity does not justify reuse or a carried-forward pass.
+Search expected observations instead of retaining full dumps; screenshots are only for failure or explicitly approved visual criteria.
+Batch compatible actions without dropping checkpoints, probes, or criterion support.
+Use one summary ledger for criterion support and planned/actual actions, dumps, artifact counts/references, limits, and overruns with reasons.
+Count each device interaction as an action, including dump requests, and count shared setup once with references.
+Limits are advisory: report overruns and apply existing owner budget decisions, never silently stop execution or remove coverage.
+
+ADR 0011 provenance, review/evidence binding, dependency closure, historical failures, aggregate `task uat`, isolation, conservative unknown maturity, and owner-only lighter acceptance remain unchanged.
+No new engine parsing or gates, CI changes, retry changes, approval changes, or merge-head changes are introduced.
+See [ADR 0012](adr/0012-keep-device-acceptance-residual-and-observable.md) and the synthetic ledger, independent reviewer rehearsal, and post-reload mobile trial in [UAT](UAT.md).
+Release engine/plugin together at 0.17.0; guidance needs merge into the loaded plugin checkout's `main` and `/skills reload`.
+The mobile trial is follow-up validation, not a release prerequisite; static checks do not prove observed role behavior or performance.
+
 ## Use it for small, medium and large work
 
 Only two tracks exist, `small` and `feature`, and the harness has no epic or multi-task construct.

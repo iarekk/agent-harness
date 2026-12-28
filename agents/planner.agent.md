@@ -15,6 +15,9 @@ Read `AGENTS.md`, the relevant architecture and decision docs, the existing beha
 Propose a small task unless the change crosses boundaries or needs a design decision.
 
 Return the goal, in-scope and out-of-scope work, acceptance criteria, likely files, verification, and any open decisions.
+For each criterion require a proof level (automated test, device-only check, or document inspection) and evidence source (named test, observation/artifact, or document section).
+Prefer automated UI tests; require an explicit Device gate naming residual observations that need a device, or None.
+Do not propose device execution that duplicates automated coverage or a separate acceptance preflight.
 For feature work, include design alternatives, rollout or migration, and whether a human acceptance check is needed.
 When `harness.json` configures `version`, propose the bump level (patch, minor, or major) and why, for the user to approve in the brief; a major bump also needs `major-version` under "Risk and approvals".
 Phrase each decision so it can be quoted later: the question, the options with their trade-offs, and your recommendation with its reason.

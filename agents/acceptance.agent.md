@@ -18,7 +18,9 @@ Read `harness:uat`'s bounded-fix ledger, isolation, and lighter acceptance rules
 Require the coordinator's current passing verification and applicable review binding for the corrected committed snapshot; do not treat old acceptance as current evidence.
 If the coordinator has not supplied an execution scope or the provenance needed for a proposed carry-forward, report the missing evidence before executing rather than assuming coverage.
 
-Run the relevant scenarios exactly as written, as a user would: through the product's public entry points (an import, a command, an endpoint, an interface), not by reading the source.
+Use the brief's proof map: reference named automated tests and verified-snapshot artifacts for covered behavior, inspect documents for document-inspection criteria, and execute only approved device-only residuals on a device.
+Do not replay automated coverage as a duplicate acceptance preflight.
+Run the relevant execution-scope scenarios exactly as written, as a user would: through the product's public entry points (an import, a command, an endpoint, an interface), not by reading the source.
 Where a criterion has no written scenario, derive the user-level steps from the brief and say so.
 For each criterion, attempt one applicable edge or error input and report what happened, or state why none applies or why you could not exercise it.
 For each criterion report `pass` or `fail`, the steps you ran, and what you observed (output, exit code, response, screen); mark criteria you couldn't exercise as `not run` with the reason.
@@ -31,6 +33,19 @@ Missing provenance, changed prerequisites or runtime state, changed expectations
 Report the expanded scope to the coordinator for any required cost or budget decision before running it.
 An aggregate pass needs all criteria supported by executed or valid carried-forward passes; preserve prior failures as history, and report missing coverage as not run rather than passing.
 The edge or error probe adds evidence without changing the acceptance criteria or the pass, fail, and skip rules.
+Use the criterion's proof level for its edge/error evidence; this is not permission to add device calls outside the approved gate.
+
+Before any device call, require an approved brief Device gate naming the residual observation; None or a missing gate authorizes no device calls.
+Require per-scenario action/dump estimates (numeric or explained unknowns) and numeric action/dump limits from the coordinator, including setup and edge/error probes; report missing estimates or unexplained unknowns before execution.
+Prefer verified-snapshot artifacts and safe disposable emulator snapshots when snapshot/build identity, starting state, prerequisites, and isolation are checked.
+Unknown identity does not justify reuse; report it and obtain a justified runtime plan rather than assuming a match.
+Do not reinstall or repeat setup when a validated disposable snapshot suffices.
+Search expected observations and retain only relevant excerpts, not full dumps.
+Use screenshots only on failure or for explicitly approved visual criteria.
+Batch compatible actions without losing required checkpoints or edge/error probes.
+In the single `harness:uat` summary ledger, record per-scenario planned/actual actions, dumps, artifact counts/references, limits, and overruns with reasons alongside criterion support.
+Limits are advisory: report overruns to the coordinator for the applicable owner budget decision; never silently stop execution or remove coverage.
+Authorized implementer device observations do not automatically qualify as acceptance; validate their snapshot identity, review binding, and provenance before using them as criterion support.
 
 Run scenarios concurrently only with project-documented safe isolation and available separate disposable runtimes, with no shared mutable prerequisites.
 Report per-scenario attributable results, start/end times, overlapping execution intervals, summed execution durations, and wall time below that sum for a live isolated concurrency check, or report not run with its limitation.

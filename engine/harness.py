@@ -19,7 +19,7 @@ import threading
 import time
 
 
-VERSION = "0.16.0"
+VERSION = "0.17.0"
 SOURCE = Path(__file__).resolve()
 ENGINE = ".harness/harness.py"
 CONFIG = "harness.json"
@@ -504,8 +504,14 @@ def task_new(root, args):
     design = "\n## Design and rollout\n\nOutline decisions, trade-offs, and migration if relevant.\n" if args.track == "feature" else ""
     risk = f"\n{RISK_HEADING}\n\nNone.\n"
     goal = f"{GOAL_HEADING}\n\n" + (f"{budget_line(budget)}\n\n" if budgeted else "")
+    goal += "Device gate: <None or named residual observations requiring a device>.\n\n"
+    criteria = ("## Acceptance criteria\n\n"
+                "For each criterion, name its proof level (automated test, device-only check, or document inspection) "
+                "and evidence source (named test, observation/artifact, or document section).\n"
+                "Prefer automated UI tests for UI behavior; reserve device-only checks for residual observations "
+                "not established by those tests.\n")
     documents.mkdir(parents=True)
-    write(documents / "BRIEF.md", ("# Brief\n\n" + goal + "## Acceptance criteria\n" + risk + design).encode())
+    write(documents / "BRIEF.md", ("# Brief\n\n" + goal + criteria + risk + design).encode())
     write(documents / "HANDOFF.md", HANDOFF_STUB)
     print(documents)
 
@@ -1450,6 +1456,10 @@ pass:
     - Then: <what the user observes: output, response, screen>
     - User surfaces: <commands, endpoints, screens, or imports covered; gaps and why>
     - Automated-test references: <test names or commands; what still needs user acceptance>
+    - Proof map: <each behavior/criterion -> named automated tests or document inspection evidence>
+    - Device-only residuals: <observations automated tests cannot establish, or None; match the approved brief's Device gate>
+    - Device budget: <numeric planned actions and dumps, numeric action and dump limits, including setup and edge/error probes; use 0 for no device work>
+    - Budget rationale: <count scenario steps, batch compatible actions, explain unknowns and overruns; no universal cap>
     - Dependencies: <prerequisite scenarios/steps, setup, runtime state, and shared code>
     - Step independence: <why a failed step can be rerun without invalidating other passes>
 
@@ -1458,13 +1468,28 @@ Examples by project type:
 - Library: run the documented examples or doctests against the built package.
 - CLI: invoke the command with sample inputs and compare its output and exit code with the expected ones.
 - Service: start it locally, call its endpoints, and check the responses and status codes.
-- UI: drive the interface through the user's path, capture screenshots, and check accessibility.
+- UI: prefer named automated UI tests; drive a device only for approved residual observations.
+
+## Device execution
+
+The approved brief must state Device gate: None or name residual observations requiring a device.
+Do not call device tools when the gate is None, missing, or does not cover the observation.
+Do not duplicate automated coverage as a device acceptance preflight.
+Prefer verified-snapshot artifacts; validate snapshot/build identity, starting state, prerequisites, and isolation before reuse.
+Unknown identity does not justify reuse.
+Prefer safe disposable emulator snapshots over reinstalling or repeating setup when those checks succeed.
+Search expected observations instead of retaining full dumps.
+Use screenshots only on failure or for explicitly approved visual criteria.
+Batch compatible actions without dropping checkpoints, error probes, or criterion support.
+Before delegation, count device actions and dumps from scenario steps including setup/probes, or explain unknowns, and pass estimates/limits to acceptance.
+Limits are advisory: report overruns and seek the applicable owner budget decision, never silently stop execution or remove coverage.
 
 ## Evidence to capture
 
-Name what the acceptance role keeps as proof: logs, command output, responses, or screenshots. It
-writes them under the ignored `.harness/state/<id>/uat/` folder and summarizes them in the task's
-`HANDOFF.md` under `## User acceptance`.
+Name what the acceptance role keeps as proof: relevant logs, command output, responses, or permitted screenshots.
+It writes them under the ignored `.harness/state/<id>/uat/` folder and summarizes them in the task's `HANDOFF.md` under `## User acceptance`.
+Use one summary ledger for criterion support and per-scenario planned/actual actions, dumps, artifact counts/references, limits, and overruns with reasons.
+Record purpose, snapshot/build identity, actions, and observations for authorized focused device work; this does not automatically qualify as acceptance.
 Distinguish executed, carried-forward, failed, and not-run evidence with limitations.
 For each carried-forward criterion/scenario/step, retain the source commit, source engine and fingerprint, observation or artifact reference, and a one-line unaffected rationale.
 After a bounded fix, rerun the failed step and dependent steps only with demonstrated independence.
