@@ -625,6 +625,29 @@ class HarnessTest(unittest.TestCase):
         self.assertEqual(changed, {".harness/.gitignore", ".harness/harness.py"})
         self.cli("doctor")
 
+    def test_brief_templates_require_proof_and_device_gate_on_both_tracks(self):
+        self.cli("init", "--profile", "generic")
+        self.git("add", ".")
+        self.git("commit", "-m", "Adopt harness")
+        for track in ("small", "feature"):
+            with self.subTest(track=track):
+                ident = f"{track}-proof"
+                tree = Path(self.cli("worktree", "new", ident).strip())
+                documents = Path(self.cli(
+                    "task", "new", ident, "--title", "Proof map", "--track", track,
+                    "--time-budget", "30", "--token-budget", "unlimited", cwd=tree,
+                ).strip())
+                brief = (documents / "BRIEF.md").read_text()
+                goal = brief.split("## Goal and scope\n", 1)[1].split("## Acceptance criteria", 1)[0]
+                self.assertEqual(goal.strip().splitlines()[0], "- Budget: 30 minutes, unlimited tokens")
+                self.assertIn("Device gate: <None or named residual observations requiring a device>", goal)
+                for content in ("For each criterion", "proof level", "automated test", "device-only check",
+                                "document inspection", "evidence source", "named test",
+                                "observation/artifact", "document section", "Prefer automated UI tests"):
+                    self.assertIn(content, brief)
+                self.assertEqual("## Design and rollout" in brief, track == "feature")
+                self.assertIn("## Risk and approvals\n\nNone.", brief)
+
     def test_upgrade_adds_a_missing_uat_document_and_keeps_an_existing_one(self):
         self.cli("init", "--profile", "generic")
         self.configure(self.repo, {"name": "check", "argv": [sys.executable, "-c", "pass"]})
@@ -632,7 +655,12 @@ class HarnessTest(unittest.TestCase):
         self.assertIn("No scenarios yet; acceptance is recorded as skipped", uat.read_text())
         starter = uat.read_bytes()
         for prompt in (b"User surfaces:", b"Automated-test references:", b"Dependencies:",
-                       b"Step independence:", b"Owner:", b"Maturity:", b"Allowed lighter acceptance:"):
+                       b"Step independence:", b"Owner:", b"Maturity:", b"Allowed lighter acceptance:",
+                       b"Proof map:", b"Device-only residuals:", b"Device budget:",
+                       b"numeric planned actions and dumps", b"numeric action and dump limits",
+                       b"including setup and edge/error probes", b"use 0 for no device work",
+                       b"Prefer verified-snapshot artifacts", b"Unknown identity does not justify reuse",
+                       b"planned/actual actions", b"overruns", b"does not automatically qualify as acceptance"):
             self.assertIn(prompt, starter)
         uat.unlink()
         self.git("add", ".")
@@ -1161,7 +1189,8 @@ class HarnessTest(unittest.TestCase):
         self.assertEqual(record["budget"], {"minutes": 90, "tokens": None})
         self.assertEqual([entry["status"] for entry in record["history"]], ["planned"])
         self.assert_utc(record["history"][0]["at"])
-        self.assertIn("## Goal and scope\n\n- Budget: 90 minutes, unlimited tokens\n\n## Acceptance criteria\n",
+        self.assertIn("## Goal and scope\n\n- Budget: 90 minutes, unlimited tokens\n\n"
+                      "Device gate: <None or named residual observations requiring a device>.\n\n## Acceptance criteria\n",
                       (documents / "BRIEF.md").read_text())
 
     def test_handoff_stub_ends_with_time_and_usage_and_filling_it_keeps_evidence_current(self):

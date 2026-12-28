@@ -163,6 +163,30 @@ Shipping retains required CI, approvals, current-head validation, and protected 
 See [ADR 0011](adr/0011-scope-acceptance-reruns-with-provenance.md).
 Skills and agents take effect after merge and `/skills reload`; no state migration is needed.
 
+## Device acceptance reference
+
+Briefs on both tracks require a proof level (automated test, device-only check, or document inspection), evidence source per criterion, and explicit Device gate naming residual observations or None.
+The Budget line stays first under Goal and scope.
+Prefer named automated UI tests and verified-snapshot artifacts; None or a missing gate authorizes no device calls.
+Implementers must not run duplicate acceptance preflights; authorized focused device work reports purpose, snapshot/build identity, actions, and observations but does not automatically qualify as acceptance.
+Reviewers flag newly duplicated device coverage as non-blocking waste while retaining blockers for missing criterion support under the approved contract.
+
+Before every delegation, estimate actions and dumps from scenario steps including setup/probes and edge/error cases, or explain unknowns, and pass estimates and scenario-specific numeric action/dump limits to acceptance.
+No universal caps or invented conversions to tokens or minutes apply; existing 80% warnings and owner budget decisions remain intact.
+Prefer safe disposable emulator snapshots after checking snapshot/build identity, starting state, prerequisites, and isolation.
+Unknown identity does not justify reuse.
+Search expected observations instead of retaining full dumps, use screenshots only on failure or explicitly approved visual criteria, and batch compatible actions without dropping coverage.
+In one summary ledger record criterion support, planned/actual actions, dumps, artifact counts/references, limits, and overruns with reasons.
+Each device interaction counts as an action, including dump requests; shared setup is counted once and referenced.
+Limits are advisory: never silently stop execution or remove coverage.
+ADR 0011 review/evidence binding, provenance, dependency closure, historical failures, aggregate `task uat`, isolation, conservative unknown maturity, and owner-only lighter acceptance remain unchanged.
+So do CI, retry rules, approvals, and merge-head validation; no new engine parsing or gates are added.
+
+See [ADR 0012](adr/0012-keep-device-acceptance-residual-and-observable.md) and [UAT](UAT.md) for the synthetic ledger rehearsal, independent duplicate-step reviewer rehearsal, and post-reload mobile trial.
+Release engine/plugin together at 0.17.0; merge into the loaded plugin checkout's `main` and `/skills reload` before live use.
+Existing adopter UAT documents are never overwritten.
+Static checks do not establish observed role behavior or performance, and the mobile trial is follow-up validation, not a release prerequisite.
+
 ## Troubleshooting
 
 The engine prints a refusal as `harness: <message>` and exits 2; `version check` exits 1 when the version gate fails, and a check that times out is reported by `verify` on its own line.

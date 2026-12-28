@@ -38,6 +38,8 @@ Run every command yourself; never ask the user to open a terminal.
 5. In that worktree run `python3 .harness/harness.py task new <id> --title "<title>" --track <track> --time-budget <minutes|unlimited> --token-budget <n|unlimited>`, always passing both flags (for example `--time-budget 120 --token-budget unlimited`), and adding `--base <branch>` when the pull request should target something other than the default branch.
    It prints the documents folder, `.harness/tasks/<id>/` in the worktree; it refuses an id that already has committed documents, so choose another.
    Write the brief to its `BRIEF.md`, keeping the `- Budget: …` line that `task new` wrote as the first line of `## Goal and scope`: goal and scope, acceptance criteria with exact expected examples, and for feature work the decisions in "Design and rollout".
+   On both tracks, require a proof level (automated test, device-only check, or document inspection) and evidence source per criterion.
+   Include an explicit Device gate naming residual observations requiring a device, or None; prefer automated UI tests and do not duplicate them as device preflights.
    Record each decision as made, not as an open question: what was chosen, why, and which alternatives were rejected, in the user's approved wording.
    The pull request description is built from this section.
    If the project configures `version` in `harness.json`, state the planned bump level (patch, minor, or major) and why, as the user approved it.

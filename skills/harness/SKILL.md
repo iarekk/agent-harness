@@ -41,6 +41,8 @@ When resuming a task, read `task show` and `HANDOFF.md` and continue from the re
 6. Once the review has no blocking findings, commit the task work to its branch without asking: a local commit is safe and reversible.
    Use a message describing the change; committing unchanged verified inputs needs no new full run.
    Then run user acceptance per `harness:uat`, which checks that the disposition still applies before entering `in-uat`.
+   Before every acceptance delegation, map criteria to named automated tests/document inspection and approved device-only residuals, estimate actions and dumps from scenario steps including setup/probes (or explain unknowns), and pass estimates and scenario-specific numeric limits to acceptance per `harness:uat`.
+   Do not invent conversions to tokens or minutes or repeat automated coverage as a device preflight; Device gate: None authorizes no device calls.
    Before acceptance delegation at the existing 80% threshold or when estimated acceptance cost exceeds remaining budget, present scope, estimated cost or unknown, carry-forward rationale, and applicable choices per `harness:uat`.
    Apply its bounded-fix dependency closure, provenance ledger, isolation, and owner-authorized lighter acceptance rules; never silently skip coverage, extend budgets, or stop execution.
    Run the `harness:acceptance` role against `docs/UAT.md`, record the outcome in `HANDOFF.md` and with `task uat`, fill in `## Time and usage` (format below) and commit the handoff, then move to `ready` on a pass or a skip with a reason.

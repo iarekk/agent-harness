@@ -30,6 +30,7 @@ Do not refresh evidence and advance directly, even if the engine would accept ne
    Before delegating, apply the scope, cost, and budget decision below, including on reruns.
    Give `harness:acceptance` the absolute worktree path, the task id, the brief's absolute path, the project's `docs/UAT.md`, and the absolute artifact folder: the `state` path that `task show` prints, plus `/uat/` (it is in the primary checkout, not the worktree).
    Supply the agreed execution scope, dependency closure, owner-authored acceptance policy, and any proposed carry-forward ledger with retained artifacts.
+   Supply the criterion proof map, approved Device gate, per-scenario action/dump estimates (or explained unknowns), numeric action/dump limits, and runtime identity/reuse plan below.
    Use a fresh context.
    It runs the scenarios against the acceptance criteria, writes artifacts to that folder, and reports pass, fail, or not run per criterion with the observation or reason.
    Have it attempt one applicable edge or error input per criterion and report the observation or why none applies or can be exercised.
@@ -81,9 +82,17 @@ Retain earlier failures as history even when a rerun passes.
 Keep a workflow-level ledger in `HANDOFF.md` and detailed logs in ignored acceptance artifacts, not new engine records.
 Use one row per criterion/scenario/step with these fields:
 
-| Criterion / scenario / step | Evidence class | Result | Source commit | Source engine / fingerprint | Observation or retained artifact reference | Unaffected rationale or limitation |
-| --- | --- | --- | --- | --- | --- | --- |
-| C1 / S1 / step 1 | executed / carried-forward / failed / not-run | pass / fail / not run | full source SHA | engine version / fingerprint | public-safe observation or artifact label | one-line unaffected rationale for carry-forward; reason for not run |
+| Criterion / scenario / step | Evidence class | Result | Source commit | Source engine / fingerprint | Observation or retained artifact reference | Unaffected rationale or limitation | Planned / actual actions; dumps | Action / dump limits | Artifacts: planned / actual count / references | Overruns / reason |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| C1 / S1 / step 1 | executed / carried-forward / failed / not-run | pass / fail / not run | full source SHA | engine version / fingerprint | public-safe observation or artifact label | one-line unaffected rationale for carry-forward; reason for not run | actions 0 / 0; dumps 0 / 0 | 0 / 0 | 0 / 0 / none | none |
+
+Use this one summary ledger for criterion support and device accounting, not separate duplicate reports.
+Record purpose and snapshot/build identity in the observation or limitation field for device rows.
+Count each device interaction as an action, including a dump request (also counted as a dump); batch tool calls may contain several actions.
+Define scenario-specific counting details before execution and count setup/probes and screenshot requests, not only the happy path.
+Avoid double-counting shared setup: give it an attributable row and reference it from dependent criteria.
+For carried-forward rows, report zero new actions/dumps and label any source counts as historical, not current execution.
+Use 0 for no device work and explained unknowns for unavailable measurements, never invented actuals.
 
 Every carried-forward row must identify its source commit, source engine and fingerprint, observation or retained artifact reference, and one-line unaffected rationale explaining why the corrected snapshot leaves it unaffected.
 An old engine/fingerprint identifies the source observation, not current task evidence; disclose differences and reject reuse when their impact cannot be bounded.
@@ -108,6 +117,19 @@ Unknown maturity or absent authorization uses conservative coverage.
 Existing adopters' UAT documents are not overwritten; the starter applies only to new or missing documents.
 
 ## Scope, cost, and budget decision
+
+Before every acceptance delegation, map each behavior to named automated tests or document inspection and device-only residuals under the approved brief's explicit Device gate.
+None or a missing gate authorizes no device calls; seek owner-approved scope clarification rather than inventing device coverage.
+Prefer automated UI tests and verified-snapshot artifacts; do not repeat automated coverage as a device acceptance preflight.
+Authorized focused implementer device work reports purpose, snapshot/build identity, actions, and observations but does not automatically qualify as acceptance.
+Require current snapshot support and ADR 0011 provenance before reusing observations; unknown identity does not justify reuse.
+Prefer safe disposable emulator snapshots after checking snapshot/build identity, starting state, prerequisites, and isolation; otherwise explain the missing evidence and runtime plan.
+Do not provision devices.
+Estimate device actions and dumps from scenario steps including setup/probes and edge/error cases, or explain unknowns and what would resolve them.
+Pass those estimates and scenario-specific numeric action/dump limits to acceptance before execution (0 for no device work); do not invent universal caps or conversions from actions/dumps to tokens or minutes.
+Search expected observations instead of retaining full dumps, use screenshots only on failure or for explicitly approved visual criteria, and batch compatible actions without dropping coverage.
+Record planned/actual actions, dumps, artifact counts/references, limits, and overruns with reasons in the single summary ledger above.
+These limits are advisory: make overruns observable and apply existing owner budget decisions, never silently stop execution or remove coverage.
 
 Before acceptance delegation at the existing 80% time or approximate-token threshold, or whenever estimated acceptance cost exceeds the remaining budget, present the execution scope, estimated cost or unknown, carry-forward rationale, and applicable choices.
 Offer the supported targeted rerun, expanded coverage, an owner-authorized lighter pass when applicable, or a user-approved budget extension, let-it-finish, or stop decision under the watchdog policy.

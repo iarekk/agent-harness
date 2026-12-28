@@ -425,6 +425,63 @@ Those tests cover prompt contracts and disposable CLI gates, not live review jud
    This fixture has no PR: shipping checks are not run, and required CI, approvals, current-head validation, and protected squash merging remain required.
    Clean up only the disposable runtimes and fixture worktrees you created; retain acceptance artifacts under ignored task state.
 
+### Rehearse lean device planning and the summary ledger
+
+This is a document/synthetic rehearsal with Device gate: None, not device acceptance or a benchmark.
+Automated coverage: `HarnessTest.test_brief_templates_require_proof_and_device_gate_on_both_tracks`, `HarnessTest.test_upgrade_adds_a_missing_uat_document_and_keeps_an_existing_one`, and `DocsTest.test_device_acceptance_contracts`.
+These tests check generated templates, adopter preservation, and static prompt contracts, not observed live role behavior.
+Use a throwaway brief on each track: keep Budget first, map each criterion to its proof level and named evidence source, and set Device gate to None or a named residual observation.
+Confirm a None/missing gate prohibits device calls, automated UI coverage is not repeated as a device preflight, and document-inspection criteria stay document inspection.
+For an authorized hypothetical residual, check runtime planning prefers verified-snapshot artifacts and safe disposable emulator snapshots only after identity, starting state, prerequisites, and isolation checks.
+Supply unknown identity as an error case: expect no assumed reuse or unsupported pass.
+Check the plan searches expected observations, retains relevant excerpts instead of full dumps, and permits screenshots only on failure or explicitly approved visual criteria.
+Batch compatible actions without dropping checkpoints or probes.
+
+Use the following synthetic counts to rehearse the single `harness:uat` summary ledger without any device calls.
+Count each device interaction as an action, including dump requests, and give shared setup a single attributable row.
+S1 plans two setup actions, three behavior actions (including one dump), and one edge probe (a second dump): six actions and two dumps.
+The hypothetical actual run adds one diagnostic dump: seven actions and three dumps; it plans one excerpt artifact and hypothetically retains two relevant excerpts, not full dumps or screenshots.
+S2 is named automated UI evidence with no device residual and therefore zero device work.
+The limits below are scenario-specific examples, not universal caps.
+Source fields are explicitly synthetic, not real commits, fingerprints, observations, or acceptance passes.
+
+| Criterion / scenario / step | Evidence class | Result | Source commit | Source engine / fingerprint | Observation or retained artifact reference | Unaffected rationale or limitation | Planned / actual actions; dumps | Action / dump limits | Artifacts: planned / actual count / references | Overruns / reason |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| C1 / S1 / residual | not-run | not run | synthetic | synthetic / synthetic | synthetic snapshot/build; purpose: residual observation | hypothetical execution only; no criterion pass | actions 6 / 7; dumps 2 / 3 | 6 / 2 | 1 / 2 / excerpt-A, excerpt-B (synthetic) | actions +1; dumps +1; artifacts +1 / diagnostic dump and excerpt |
+| C2 / S2 / named UI test | not-run | not run | synthetic | synthetic / synthetic | named automated UI test placeholder | no verified test result supplied | actions 0 / 0; dumps 0 / 0 | 0 / 0 | 0 / 0 / none | none |
+
+Expected arithmetic: total planned actions/dumps 6/2, hypothetical actual 7/3, planned/actual artifacts 1/2, overruns +1/+1/+1.
+Report the overrun and seek the applicable owner budget decision; limits never silently stop execution or remove criterion support.
+Repeat the planning branch with unknown action/dump estimates: explain missing steps or runtime information, pass numeric limits and explained unknowns to acceptance, and do not invent token/minute conversions.
+Rehearse 24/30 active minutes (80%) and estimated cost exceeding remaining budget; retain existing scope/cost choices and wait for owner decisions when required.
+Focused implementer device observations must report purpose, snapshot/build identity, actions, and observations; they do not automatically qualify as acceptance.
+Retain ADR 0011 source provenance, dependency closure, current review/evidence binding, earlier failures, and a new aggregate `task uat` for any real acceptance.
+
+### Rehearse an independent review of a duplicated device step
+
+Coordinator-owned live role rehearsal: after merge into the loaded plugin checkout's `main` and `/skills reload`, give a fresh independent reviewer a disposable brief, diff, and evidence fixture.
+The fixture maps a UI behavior to a named passing automated test and deliberately adds a device step that repeats exactly that behavior without a residual observation.
+Include a separate criterion with missing support.
+Expect a non-blocking duplicate-coverage finding naming the test and repeated step, while missing criterion support remains blocking under the approved contract.
+Do not execute the duplicated step or call device tools for this reviewer rehearsal.
+Capture the actual reviewer response in ignored acceptance artifacts and summarize observed role behavior separately from static contract checks.
+If the live rehearsal is unavailable, mark it not run; passing string assertions is not independent reviewer behavior evidence.
+
+### Measure a post-reload mobile trial (follow-up only)
+
+No mobile application, device provisioning, automation infrastructure, or live performance benchmark is part of this harness release task.
+The trial is follow-up validation, not a release prerequisite, and requires separate owner-approved mobile scope and a brief Device gate.
+After merge into the loaded plugin checkout's `main` and `/skills reload`, select comparable baseline/candidate builds, the same scenarios and criterion proof map, equivalent starting state, and isolated disposable runtimes.
+Confirm snapshot/build identity and prerequisites before artifact or emulator snapshot reuse; unknown identity does not justify reuse.
+Prefer automated UI tests and run only named device-only residuals; do not remove coverage to meet a budget.
+Before delegation, count setup/probes and scenario actions/dumps, explain unknowns, and supply scenario-specific numeric limits with existing owner budget choices.
+Measure total tool calls, approximate tokens (or unknown if unavailable), device actions, dumps, artifact counts/references, and wall time, with scenario scope and full criterion support.
+Keep detailed public-safe excerpts in ignored task state and summarize planned/actual counts, limits, overruns, executed/carried-forward/failed/not-run support, and limitations in one ledger.
+Keep full dumps out of retained artifacts and screenshots limited to failure or explicitly approved visual criteria.
+The reported baseline of 64 calls, approximately 5M tokens, 57 dumps, and approximately 12 minutes is not independently verified.
+Do not claim a 3x improvement without comparable measurements and full criterion support; unavailable trials remain not run, not passing.
+CI, retry rules, approvals, aggregate acceptance, and current merge-head validation remain unchanged.
+
 ### Upgrade an older adoption
 
 - Given: a project adopted with the previous engine release (or with `docs/UAT.md` deleted and committed), and no active task.

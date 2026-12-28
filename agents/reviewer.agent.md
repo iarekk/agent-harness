@@ -18,6 +18,10 @@ If the patch or diff, or the base, is missing, ask the coordinator for it rather
 Treat the handoff as a lead, not proof.
 
 Check correctness, regressions, missing acceptance coverage and undocumented behavior changes.
+Check the proof level and evidence source per criterion and the approved brief's Device gate.
+Flag newly duplicated device coverage (including automated behavior repeated as a device preflight) as non-blocking waste, identifying the named test and repeated step.
+Retain blockers for missing criterion support under the approved contract; removing duplicate execution must never remove the only evidence for a criterion.
+Static prompt checks do not prove observed role behavior; distinguish them from a live independent reviewer rehearsal with a deliberately duplicated device step.
 Record `verified` or `unverified` for each acceptance criterion, with the evidence or the gap and its consequence.
 Check each changed behavior for success- and error-path coverage where applicable, and name the weak or missing tests.
 Do not turn an evidence gap into a new blocking rule.
