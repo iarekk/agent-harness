@@ -73,14 +73,37 @@ No high-risk changes or owner decisions were identified.
 
 ## User acceptance
 
-Not run by the implementer, as assigned.
-The synthetic rehearsal is arithmetic/document inspection only, not live reviewer behavior or mobile acceptance.
-The post-reload mobile performance trial requires separate owner-approved scope and is follow-up validation, not a release prerequisite.
-Remaining risk: prompt guardrails depend on agent compliance, and existing adopters keep their own UAT documents unchanged rather than receiving these starter additions automatically.
+Passed C1–C9 at their approved proof levels, accepted by the independent acceptance role on committed snapshot 79d77db4a927066fd46a8ca772226210ed1cc551.
+The review/evidence binding above was rechecked after acceptance, and the worktree remained clean.
+The source for every executed ledger row is that full commit SHA, engine 0.17.0, fingerprint b239553ff9268ead5552982623828a7368b09211378830c68380420349964446.
+No acceptance carry-forward is claimed; current automated verification supplies automated proof without rerunning tests.
+Detailed observations and the expanded provenance/accounting ledger are retained in ignored acceptance artifacts labeled `acceptance.md`, `document-observations.md`, `proof-plans.md`, `adopter-transcript.json`, `small-starter.md`, and `feature-starter.md`.
+
+| Criterion / scenario / step | Evidence class | Result | Source commit | Source engine / fingerprint | Observation or retained artifact reference | Unaffected rationale or limitation |
+| --- | --- | --- | --- | --- | --- | --- |
+| C1 / brief proof map | executed | pass | 79d77db4a927066fd46a8ca772226210ed1cc551 | 0.17.0 / b239553ff9268ead5552982623828a7368b09211378830c68380420349964446 | Both-track template regression and fresh template/planner/start inspection | Missing/None gates prohibit device calls; fresh CLI happy paths refused outside task worktrees and were not completed |
+| C2 / implementer restriction | executed | pass | 79d77db4a927066fd46a8ca772226210ed1cc551 | 0.17.0 / b239553ff9268ead5552982623828a7368b09211378830c68380420349964446 | Fresh guidance inspection | Unbound focused observations do not automatically qualify as acceptance; general live compliance unproven |
+| C3 / adopter preservation | executed | pass | 79d77db4a927066fd46a8ca772226210ed1cc551 | 0.17.0 / b239553ff9268ead5552982623828a7368b09211378830c68380420349964446 | Public init/upgrade in sequential disposable fixtures; starter excerpts and transcript | Custom UAT preserved; missing UAT restored |
+| C4 / runtime identity | executed | pass | 79d77db4a927066fd46a8ca772226210ed1cc551 | 0.17.0 / b239553ff9268ead5552982623828a7368b09211378830c68380420349964446 | Document/offline planning rehearsal | Unknown identity rejects assumed reuse; no runtime executed |
+| C5 / bounded ledger | executed | pass | 79d77db4a927066fd46a8ca772226210ed1cc551 | 0.17.0 / b239553ff9268ead5552982623828a7368b09211378830c68380420349964446 | Synthetic planned 6/2 versus hypothetical 7/3 actions/dumps, artifacts 1/2 | +1/+1/+1 overruns exposed without dropping support; hypothetical numbers are not device counts |
+| C6 / duplicate review | executed | pass | 79d77db4a927066fd46a8ca772226210ed1cc551 | 0.17.0 / b239553ff9268ead5552982623828a7368b09211378830c68380420349964446 | Fresh inspection of bound independent reviewer report | Duplicate step non-blocking; missing-support blocker checked by guidance inspection |
+| C7 / cost and budget | executed | pass | 79d77db4a927066fd46a8ca772226210ed1cc551 | 0.17.0 / b239553ff9268ead5552982623828a7368b09211378830c68380420349964446 | Offline unknown-estimate, 80%, and cost-over-remaining branches | Owner decision required; no invented conversions |
+| C8 / provenance and gates | executed | pass | 79d77db4a927066fd46a8ca772226210ed1cc551 | 0.17.0 / b239553ff9268ead5552982623828a7368b09211378830c68380420349964446 | Current regression evidence and fresh document/diff inspection | Stale review rejected offline; unknown maturity conservative; no lighter policy inferred |
+| C9 / release and measurement | executed | pass | 79d77db4a927066fd46a8ca772226210ed1cc551 | 0.17.0 / b239553ff9268ead5552982623828a7368b09211378830c68380420349964446 | Version CLI and fresh documentation inspection | Unverified baseline does not justify a 3x claim |
+| Additional brief CLI happy paths | not-run | not run | 79d77db4a927066fd46a8ca772226210ed1cc551 | 0.17.0 / b239553ff9268ead5552982623828a7368b09211378830c68380420349964446 | Expected refusal retained in transcript | Current regression supplies required proof instead |
+| Post-reload/mobile, live watchdog and concurrency | not-run | not run | 79d77db4a927066fd46a8ca772226210ed1cc551 | 0.17.0 / b239553ff9268ead5552982623828a7368b09211378830c68380420349964446 | No devices, reload, or live threshold exercise | Follow-up trials outside release; no savings claimed |
+
+Actual device actions planned/actual: 0/0; dumps: 0/0; action/dump limits: 0/0, including setup and probes.
+Acceptance artifacts planned/retained: 6/6; no overrun, screenshots, or full device dumps.
+Disposable fixtures ran sequentially and were cleaned up; no services started or mutable project inputs changed.
+No failed criterion remains; the earlier corrected focused assertion failure and expected fixture refusals remain disclosed.
+The synthetic accounting is not device execution; reviewer rehearsal is observed independent behavior, not post-reload integration.
+Remaining risk: prompt compliance is not engine enforcement, and existing adopters retain their UAT documents rather than receiving starter changes automatically.
 
 ## Time and usage
 
-- Task elapsed: unknown in this handoff; coordinator should read task state before finalizing acceptance.
-- Tokens: unknown.
-- Budget: 30 minutes, unlimited tokens.
-- Overruns: none observed during this focused implementation; task-level accounting remains coordinator-owned.
+- Track: feature, 9 acceptance criteria
+- Elapsed: 15 minutes
+- Tokens: about 3858929 (approximate)
+- Budget: 30 minutes, unlimited tokens
+- Overruns: none
