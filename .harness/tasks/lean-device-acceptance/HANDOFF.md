@@ -70,6 +70,7 @@ The reviewer recommended removing that device step and referencing the test inst
 This is observed reviewer behavior on a synthetic proposal, not a product finding, device execution, or post-reload integration.
 Static prompt checks do not prove live agent compliance; the synthetic ledger validates accounting rather than real device interactions.
 No high-risk changes or owner decisions were identified.
+Published pull request: https://github.com/iarekk/agent-harness/pull/25.
 
 ## User acceptance
 
